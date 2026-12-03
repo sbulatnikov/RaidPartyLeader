@@ -33,6 +33,7 @@ end
 local nlog = 0
 local function second( n )
 	for _ = 1, n or 1 do
+		AdvanceDelay( 1000 )
 		NOW = NOW + 1000
 		EVENTS.EVENT_SECOND_TIMER( {} )
 		-- сервер ответил на операцию с отрядом — событие изменения (как в игре)
@@ -63,7 +64,7 @@ react( "rpl_toggle" ) second()
 check( RPL.link == nil and RPL.tab == "current", "старт: без связи" )
 check( CONFIG.RaidPartyLeader.autoRetry == nil, "старт: ключ autoRetry убран" )
 check( FIND( "EmptyView" ).visible, "старт: «Вы не в группе»" )
-check( RPL.VERSION == "0.11.5", "версия 0.11.5" )
+check( RPL.VERSION == "0.11.6", "версия 0.11.6" )
 
 -- 2. Неизвестный состав: ровно как в сохранённом «Пати», но связи нет — угадывания больше нет
 SET( "party", { { ME, "Ксаэль", "Сельвия", "Тиаль", "Ферония", "Дорн" } } )
@@ -83,7 +84,7 @@ react( "rpl_tab_current" )
 rmb( false ) second()
 check( RPL.link == Store.QUICK and Store.QuickIsSnap(), "ПКМ: снимок, связь со снимком" )
 check( Store.Get( Store.QUICK ).name == "Группа 6 · 15.11 21:40", "ПКМ: имя снимка «" .. tostring( Store.Get( Store.QUICK ).name ) .. "»" )
-check( string.find( toast(), "Снимок в «Быстрое»", 1, true ), "ПКМ: тост" )
+check( ( toast() == "" ), "ПКМ: тост" )
 check( string.find( TEXT( "LinkTitle" ), "Не сохранено · Группа 6", 1, true ) and FIND( "SaveButton" ).visible, "«Текущее»: «Не сохранено · …» и «Сохранить»" )
 -- снимок -> «Сохранённые»: «Быстрое» и связь переходят на сохранённое
 react( "rpl_tab_quick" )
@@ -165,7 +166,7 @@ check( #INVITES == 1 and INVITES[ 1 ].to == "Гримтус", "Shift+ПКМ: п�
 RPL.link = 1 Store.SetLink( 1 ) RPL.Refresh()
 INVITES = {}
 rmb( true ) second()
-check( #INVITES == 0 and string.find( toast(), "малом отряде", 1, true ), "малый -> отряд: не собирает, объясняет" )
+check( #INVITES == 0 and ( toast() == "" ), "малый -> отряд: не собирает, объясняет" )
 
 -- 9. Не лидер: Shift+ПКМ молчит
 STATE.leader = "Вельмира" RPL.link = 2 Store.SetLink( 2 ) second()
@@ -180,7 +181,7 @@ INVITES = {}
 rmb( true ) second()
 check( #INVITES == 1 and RPL.asm and RPL.asm.active, "сбор вне группы начат" )
 SET( "party", { { "Незнакомец", ME, "Ещёодин" } }, "Незнакомец" ) second()
-check( RPL.link == nil and string.find( toast(), "чужое формирование", 1, true ), "вступили в чужое: сбор отменён" )
+check( RPL.link == nil and ( toast() == "" ), "вступили в чужое: сбор отменён" )
 
 -- 11. Удалили сохранённое, на которое ссылалось «Быстрое» — «Быстрое» пусто
 LEAVE() second( 3 )
@@ -234,7 +235,7 @@ INVITES = {}
 rmb( true ) second()
 SET( "party", { { ME, "Вельмира" } } ) second()
 rmb( false ) second()
-check( #Store.Get( Store.QUICK ).members == 12 and string.find( toast(), "не заменён", 1, true ), "идёт сбор снимка: ПКМ его не затирает" )
+check( #Store.Get( Store.QUICK ).members == 12 and ( toast() == "" ), "идёт сбор снимка: ПКМ его не затирает" )
 
 -- 17. В формировании только мы сами: вне группы сбор не начинается
 LEAVE() second( 3 )
@@ -266,41 +267,18 @@ CLS[ "Тарвин" ] = ""
 second()
 check( RPL.st.byName[ "Тарвин" ].cls == "PRIEST", "класс не пришёл: показываем запомненный" )
 
--- 19. Уведомления можно выключить колокольчиком в шапке: аддон делает то же самое молча.
--- Подтверждение передачи лидерства показывается всегда — без него действие не выполнить.
-local toastW = FIND( "Toast" )
-local function hidden() RPL.Show( toastW, false ) end   -- через RPL.Show: он помнит, что показано
-check( RPL.toasts == true and FIND( "BellIcon" ).tex == "tex:BELL_ON", "по умолчанию уведомления включены" )
+-- Подтверждение лидерства находится внутри окна; уведомлений и колокольчика нет.
 LEAVE() second( 3 )
 SET( "party", { { ME, "Тарвин" } } ) second()
-hidden() rmb( false )
-check( toastW.visible and string.find( toast(), "Быстрое", 1, true ), "включено: ПКМ показывает уведомление" )
-react( "rpl_bell", "BellButton" )
-check( RPL.toasts == false and GCONFIG.RaidPartyLeader.toasts == false, "колокольчик: выключено и сохранено в общих настройках" )
-check( FIND( "BellIcon" ).tex == "tex:BELL_OFF", "колокольчик: значок «выключено»" )
-check( toastW.visible and string.find( toast(), "выключены", 1, true ), "колокольчик отвечает и при выключении" )
-LEAVE() second( 3 )
-SET( "party", { { ME, "Тарвин" } } ) second()
-hidden() rmb( false )
-check( Store.Get( Store.QUICK ) ~= nil and RPL.link == Store.QUICK, "выключено: ПКМ по-прежнему делает снимок" )
-check( not toastW.visible, "выключено: уведомления о снимке нет" )
-hidden() RPL.sel = "Тарвин"
+rmb( false )
+check( Store.Get( Store.QUICK ) ~= nil and RPL.link == Store.QUICK, "снимок работает без уведомлений" )
+check( REACTIONS.rpl_bell == nil and toast() == "", "нет уведомлений и их переключателя" )
+RPL.sel = "Тарвин"
 react( "rpl_leader" )
-check( toastW.visible and string.find( toast(), "ещё раз", 1, true ) and STATE.leader == ME, "выключено: подтверждение лидерства показано, лидерство ещё не передано" )
+check( string.find( TEXT( "ConfirmStatus" ), "ещё раз", 1, true ) and STATE.leader == ME, "первое нажатие: подтверждение в окне" )
 RPL.sel = "Тарвин" react( "rpl_leader" )
-check( STATE.leader == "Тарвин", "выключено: второе нажатие передаёт лидерство" )
+check( STATE.leader == "Тарвин" and TEXT( "ConfirmStatus" ) == "", "второе нажатие передаёт лидерство и убирает подтверждение" )
 STATE.leader = ME second()
--- настройка переживает перезапуск; прочие ключи общей секции не теряются
-GCONFIG.RaidPartyLeader.other = 5
-Store.LoadGlobal()
-check( RPL.toasts == false, "выключенное остаётся выключенным после загрузки" )
-react( "rpl_bell", "BellButton" )
-check( RPL.toasts == true and GCONFIG.RaidPartyLeader.toasts == true and GCONFIG.RaidPartyLeader.other == 5, "включили обратно: сохранено, чужой ключ секции цел" )
-check( FIND( "BellIcon" ).tex == "tex:BELL_ON" and string.find( toast(), "включены", 1, true ), "включили обратно: значок и ответ" )
-GCONFIG.RaidPartyLeader = nil
-Store.LoadGlobal()
-check( RPL.toasts == true, "настроек ещё нет: уведомления включены" )
-
 -- Форма раньше называлась MainForm: места кнопки и окон, сохранённые LibDnD, переезжают на новое имя формы
 GCONFIG.RaidPartyLeader = GCONFIG.RaidPartyLeader or {}
 GCONFIG.RaidPartyLeader.keepMe = 7
@@ -318,6 +296,22 @@ do
 end
 RPL.MoveWindowPlaces()
 check( GCONFIG.RaidPartyLeader[ "DnD:RaidPartyLeader.RPLHost" ].posX == 111, "повторный перенос ничего не меняет" )
+
+-- Сохранённые составы не теряют виджеты при обновлении и вставке в начало.
+RPL.View.RenderSaved()
+local list = RPL.W( "SavedList" )
+local kept = list.items[ 1 ]
+RPL.View.RenderSaved()
+check( list.items[ 1 ] == kept, "повторное обновление сохраняет виджет строки" )
+local addedId = Store.Add( { kind = "party", members = {} }, "Проверка списка" )
+RPL.View.RenderSaved()
+local added = list.items[ 1 ]
+check( list.items[ 2 ] == kept and not kept.destroyed, "новая строка двигает прежнюю без пересоздания" )
+Store.Delete( addedId ) RPL.View.RenderSaved()
+check( list.items[ 1 ] == kept and added.destroyed and not kept.destroyed, "уничтожается только удалённая строка" )
+RPL.sel = "Тарвин" react( "rpl_leader" )
+AdvanceDelay( 3000 )
+check( TEXT( "ConfirmStatus" ) == "" and STATE.leader == ME, "истёкшее подтверждение очищается без передачи лидерства" )
 
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )

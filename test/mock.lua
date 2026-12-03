@@ -80,6 +80,22 @@ function Widget.GetInstanceId( w ) return tostring( w ) end
 function Widget.DNDRegisterGeneric() return #all end
 function Widget.GetWidgetDesc( w ) return { from = w.name } end
 function Widget.CreateChildByDesc( w, d ) return NewW( d.from, w ) end
+
+function Widget.PushBack( w, row )
+	w.items = w.items or {}
+	assert( not row.container and not row.destroyed )
+	table.insert( w.items, row ) row.container = w
+end
+function Widget.RemoveAt( w, i )
+	local row = table.remove( w.items, i )
+	assert( row ) row.container = nil return row
+end
+function Widget.MoveElement( w, from, to )
+	assert( from >= 1 and from <= #w.items and to >= 1 and to <= #w.items )
+	table.insert( w.items, to, table.remove( w.items, from ) )
+end
+function Widget.DestroyWidget( w ) assert( not w.container and not w.destroyed ) w.destroyed = true end
+
 mainForm = NewW( "RaidPartyLeader" )
 function FIND( name ) return mainForm:GetChildChecked( name, true ) end
 function TEXT( name ) local w = FIND( name ) return w.val and ( w.val.value or w.val.button_label ) or "" end
@@ -218,3 +234,36 @@ raid = {
 	GetReadyCheckInfo = function() return nil end,
 	StartReadyCheck = function() end,
 }
+
+unpack = unpack or table.unpack
+
+-- Детерминированная очередь, независимая от EVENT_SECOND_TIMER.
+local delayed, delayNow = {}, 0
+function common.DelayedCall( ms, fn, ... )
+	assert( ms > 0 )
+	local id = 1
+	while delayed[ id ] do id = id + 1 end -- как в игре: освобождённые ссылки используются повторно
+	delayed[ id ] = { at = delayNow + ms, fn = fn, args = { ... } }
+	return id
+end
+function common.CancelDelayedCall( id )
+	local found = delayed[ id ] ~= nil
+	delayed[ id ] = nil
+	return found
+end
+function AdvanceDelay( ms )
+	local target = delayNow + ms
+	while true do
+		local nextId, at
+		for id, call in pairs( delayed ) do
+			if call.at <= target and ( not at or call.at < at ) then nextId, at = id, call.at end
+		end
+		if not nextId then break end
+		delayNow = at
+		local call = delayed[ nextId ]
+		delayed[ nextId ] = nil
+		call.fn( unpack( call.args ) )
+	end
+	delayNow = target
+end
+function ResetDelay() delayed, delayNow = {}, 0 end

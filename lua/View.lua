@@ -545,30 +545,56 @@ local function RenderCurrent()
 	RenderGroups( m, "current", { st = st, sel = sel } )
 end
 
+
+-- rows хранит фактический порядок контейнера; позиции API начинаются с 1.
+local function SyncRows( list, rows, keys, create )
+	local wanted = {}
+	for _, key in ipairs( keys ) do wanted[ key ] = true end
+	for i = #rows, 1, -1 do
+		if not wanted[ rows[ i ].key ] then
+			list:RemoveAt( i )
+			rows[ i ].widget:DestroyWidget()
+			table.remove( rows, i )
+		end
+	end
+	for i, key in ipairs( keys ) do
+		local pos
+		for j = i, #rows do if rows[ j ].key == key then pos = j break end end
+		if not pos then
+			local row = create( key )
+			list:PushBack( row )
+			rows[ #rows + 1 ] = { key = key, widget = row }
+			pos = #rows
+		end
+		if pos ~= i then
+			list:MoveElement( pos, i )
+			table.insert( rows, i, table.remove( rows, pos ) )
+		end
+	end
+end
+
 local savedRows = {}
 
 function V.RenderSaved()
 	local list = RPL.W( "SavedList" )
 	local tpl = RPL.W( "SavedRow" )
 	if not list or not tpl then return end
-	list:RemoveItems()
-	for _, row in ipairs( savedRows ) do row:DestroyWidget() end
-	savedRows = {}
-	local items = RPL.Store.List()
+	local items, keys = RPL.Store.List(), {}
+	for i, f in ipairs( items ) do keys[ i ] = f.id end
+	SyncRows( list, savedRows, keys, function( key )
+		local row = mainForm:CreateChildByDesc( tpl:GetWidgetDesc() )
+		row:SetName( "Row" .. key )
+		return row
+	end )
 	RPL.Show( RPL.W( "NoSavedText" ), #items == 0 )
-	local desc = tpl:GetWidgetDesc()
-	for _, f in ipairs( items ) do
-		-- строки создаются заново, поэтому без кэша значений: прямые вызовы
-		local row = mainForm:CreateChildByDesc( desc )
-		row:SetName( "Row" .. f.id )
-		RPL.Child( row, "RowKindParty" ):Show( f.kind == "party" )
-		RPL.Child( row, "RowKindRaid" ):Show( f.kind == "raid" )
-		RPL.Child( row, "RowKindSmall" ):Show( f.kind == "small" )
-		RPL.Child( row, "RowName" ):SetVal( "value", RPL.WS( f.name ) )
-		RPL.Child( row, "RowMeta" ):SetVal( "value", RPL.WS( RPL.F( RPL.L.members, #( f.members or {} ) ) ) )
-		row:Show( true )
-		list:PushBack( row )
-		savedRows[ #savedRows + 1 ] = row
+	for i, f in ipairs( items ) do
+		local row = savedRows[ i ].widget
+		RPL.Show( RPL.Child( row, "RowKindParty" ), f.kind == "party" )
+		RPL.Show( RPL.Child( row, "RowKindRaid" ), f.kind == "raid" )
+		RPL.Show( RPL.Child( row, "RowKindSmall" ), f.kind == "small" )
+		RPL.SetText( RPL.Child( row, "RowName" ), f.name )
+		RPL.SetText( RPL.Child( row, "RowMeta" ), RPL.F( RPL.L.members, #( f.members or {} ) ) )
+		RPL.Show( row, true )
 	end
 	RPL.savedDirty = false
 end
