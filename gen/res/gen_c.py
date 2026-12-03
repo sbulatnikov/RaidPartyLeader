@@ -83,8 +83,6 @@ DIALOG = panel('SaveDialog', (0, 0, None, None, {'ax': 'WIDGET_ALIGN_BOTH', 'ay'
     button('CancelButton', (154, 142, 100, 32), 'Отмена', 'rpl_dialog_cancel', style='secondary'),
     button('ConfirmButton', (262, 142, 100, 32), 'Сохранить', 'rpl_dialog_ok', style='accent'),
   ])])
-TOAST = panel('Toast', (0, None, 420, 36, {'ax': 'WIDGET_ALIGN_CENTER', 'ay': 'WIDGET_ALIGN_HIGH', 'hy': 160}), back=lay('toast'), visible=False, prio=950,
-              children=[value('ToastText', (0, 0, 420, 36), size=12, alignx='center')])
 # кнопка RPL на 20% меньше остального интерфейса
 BK = 0.8
 RPLBTN = button('RPLButton', (4*BK, 6*BK, 64*BK, 32*BK), 'RPL', 'rpl_toggle', style='rpl', font=FONT_TITLE, size=14*BK, reaction_right='rpl_rmb')
@@ -106,7 +104,7 @@ wxml('Widgets/MainForm.(WidgetForm).xdb', f'''<?xml version="1.0" encoding="UTF-
 \t\t<Item href="{WINDOW}" />
 \t\t<Item href="{RPLBUTTON}" />
 \t\t<Item href="{DIALOG}" />
-\t\t<Item href="{TOAST}" />
+
 \t</Children>
 \t<Placement>
 \t\t<X>

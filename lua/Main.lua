@@ -12,7 +12,6 @@ RPL.order = {}           -- визуальный порядок внутри г�
 RPL.asm = nil            -- сбор: { active, roles = {}, convertAt, raidSince, inviteRestAt, lootTry, rolesManual, lootManual }
 RPL.placing = 0          -- сколько секунд ещё расставлять по местам
 RPL.readyShow = false    -- показывать ли на карточках результат проверки готовности
-RPL.readyUntil = nil     -- до какого тика (после окончания проверки)
 RPL.dialog = nil         -- { mode = "new" | "copy" | "rename", id }
 RPL.savedDirty = true
 RPL.st = nil
@@ -70,9 +69,9 @@ local function SyncAssembly( st, f )
 		local off = #m.misplaced + #m.misordered
 		if off > 0 and st.canManage and RPL.IsRaidKind( st.kind ) then
 			RPL.placing = 30
-			RPL.Toast( RPL.L.toastAssembledPlace )
+			RPL.Trace( RPL.L.toastAssembledPlace )
 		else
-			RPL.Toast( RPL.L.toastAssembled )
+			RPL.Trace( RPL.L.toastAssembled )
 		end
 	end
 end
@@ -205,7 +204,7 @@ function RPL.Refresh()
 		end
 		if not ours then
 			ResetLink()
-			RPL.Toast( RPL.L.toastForeignInvite )
+			RPL.Trace( RPL.L.toastForeignInvite )
 		end
 	end
 	if st.kind ~= "none" then Store.SetLink( RPL.link ) end
@@ -228,7 +227,7 @@ function RPL.Refresh()
 		if RPL.placing > 0 then
 			if RPL.model and #RPL.model.misplaced == 0 and #RPL.model.misordered == 0 then
 				RPL.placing = 0
-				RPL.Toast( RPL.L.toastPlaced )
+				RPL.Trace( RPL.L.toastPlaced )
 			else
 				acted = PlaceStep()
 			end
@@ -321,7 +320,7 @@ local function Assemble( key, fresh )
 	local st = RPL.st
 	if not f or not st then return end
 	if RPL.KindBlocked( st.kind, f.kind ) then
-		RPL.Toast( RPL.F( RPL.L.noteKind, RPL.L.kindIn[ st.kind ] or "", RPL.L.kindTo[ f.kind ] or "" ) )
+		RPL.Trace( RPL.F( RPL.L.noteKind, RPL.L.kindIn[ st.kind ] or "", RPL.L.kindTo[ f.kind ] or "" ) )
 		return
 	end
 	-- Ожидаем: вне группы, а в формировании только мы сами — звать некого, сбор не начинаем
@@ -383,7 +382,7 @@ PlaceStep = function( only )
 	if only and only.misplaced then
 		local t = target[ only.name ]
 		local _, why = G.CanMoveTo( st, only, t and t.g or 1 )
-		RPL.Toast( why or RPL.F( RPL.L.toastFull, t and t.g or 1 ) )
+		RPL.Trace( why or RPL.F( RPL.L.toastFull, t and t.g or 1 ) )
 	end
 	return false
 end
@@ -454,7 +453,7 @@ local function OpenMenu( kind )
 	if kind == "link" then
 		items = LinkItems()
 		if #items == 0 then
-			RPL.Toast( ( RPL.st and RPL.st.kind ~= "none" ) and RPL.L.linkNone or RPL.L.linkNoGroup )
+			RPL.Trace( ( RPL.st and RPL.st.kind ~= "none" ) and RPL.L.linkNone or RPL.L.linkNoGroup )
 			return
 		end
 	else
@@ -516,14 +515,14 @@ local function OnMenuPick( params )
 	if m.kind == "link" then
 		if it.unlink then
 			ResetLink()
-			RPL.Toast( RPL.L.linkUnlinked )
+			RPL.Trace( RPL.L.linkUnlinked )
 		elseif it.id ~= RPL.link and RPL.st and RPL.st.kind ~= "none" then
 			-- скрепка = «мы в этом сохранённом»: работают Shift+ПКМ, «Пригласить всех», расстановка
 			ResetLink()
 			RPL.link = it.id
 			Store.SetLink( it.id )
 			local f = Store.Get( it.id )
-			RPL.Toast( RPL.F( RPL.L.linkDone, f and f.name or "" ) )
+			RPL.Trace( RPL.F( RPL.L.linkDone, f and f.name or "" ) )
 		end
 	elseif m.mode == "detail" then
 		local f = V.DetailF()
@@ -533,7 +532,7 @@ local function OnMenuPick( params )
 		end
 	else
 		local st = RPL.st
-		if not st or not st.canLoot then RPL.Toast( RPL.L.toastNotLeader ) return end
+		if not st or not st.canLoot then RPL.Trace( RPL.L.toastNotLeader ) return end
 		if RPL.asm then RPL.asm.lootManual = true end -- выбрали руками: автовыставление не вмешивается
 		if m.kind == "scheme" then G.SetLootScheme( it.key ) else G.SetLootQuality( it.key ) end
 		Acted()
@@ -545,10 +544,10 @@ local function MoveSelectedTo( g )
 	local st = RPL.st
 	local sel = RPL.sel and st and st.byName[ RPL.sel ]
 	if not sel or sel.g == g then return end
-	if not st.canManage then RPL.Toast( RPL.L.toastNotLeader ) return end
+	if not st.canManage then RPL.Trace( RPL.L.toastNotLeader ) return end
 	local ok, why = G.CanMoveTo( st, sel, g )
 	if not ok then
-		if why then RPL.Toast( why ) end
+		if why then RPL.Trace( why ) end
 		return
 	end
 	if G.Move( st, sel, g ) then Acted() Deselect() end
@@ -600,7 +599,7 @@ end
 -- Помощник может приглашать и переставлять, но назначать роли и исключать — только лидер
 local function RequireLeader()
 	if RPL.st and RPL.st.isLeader then return true end
-	RPL.Toast( RPL.L.toastOnlyLeader )
+	RPL.Trace( RPL.L.toastOnlyLeader )
 	return false
 end
 
@@ -643,7 +642,7 @@ local function OnLoot()
 		for _, o in ipairs( RPL.st.list ) do
 			if o.loot and not o.leader then G.ToggleLoot( o ) end
 		end
-		RPL.Toast( RPL.L.toastLootLeader )
+		RPL.Trace( RPL.L.toastLootLeader )
 		Acted()
 	elseif e then
 		G.ToggleLoot( e )
@@ -656,19 +655,27 @@ end
 -- Передать лидерство выбранному. Это не отменить самому, поэтому нужно нажать дважды
 -- за 3 секунды: первое нажатие только предупреждает.
 local leaderConfirm = nil -- { name, t }
+local leaderCall = nil
 
 local function OnLeader()
 	local e = SelectedEntry()
 	local st = RPL.st
 	if not e or not st or e.name == st.me or not e.live then return end
 	if not RequireLeader() then return end
-	if e.offline then RPL.Toast( RPL.F( RPL.L.toastLeaderOffline, e.name ) ) return end
+	if e.offline then RPL.Trace( RPL.F( RPL.L.toastLeaderOffline, e.name ) ) return end
 	if not ( leaderConfirm and leaderConfirm.name == e.name and RPL.tick - leaderConfirm.t <= 3 ) then
 		leaderConfirm = { name = e.name, t = RPL.tick }
-		RPL.Toast( RPL.F( RPL.L.toastLeaderConfirm, e.name ), true ) -- подтверждение: показываем всегда
+		RPL.SetText( RPL.W( "ConfirmStatus" ), "Передать лидерство " .. e.name .. "? Нажмите ещё раз." )
+		if leaderCall then common.CancelDelayedCall( leaderCall ) leaderCall = nil end
+		leaderCall = common.DelayedCall( 3000, function()
+			leaderCall, leaderConfirm = nil, nil
+			RPL.SetText( RPL.W( "ConfirmStatus" ), "" )
+		end )
 		return
 	end
 	leaderConfirm = nil
+	if leaderCall then common.CancelDelayedCall( leaderCall ) leaderCall = nil end
+	RPL.SetText( RPL.W( "ConfirmStatus" ), "" )
 	G.SetLeader( st, e )
 	Acted()
 	Deselect()
@@ -697,12 +704,12 @@ local function OnInvite()
 	local edit = RPL.W( "InviteNameEdit" )
 	local name = RPL.Trim( RPL.S( edit:GetText() ) )
 	if not RPL.ValidNick( name ) then
-		RPL.Toast( RPL.L.toastNick )
+		RPL.Trace( RPL.L.toastNick )
 		return
 	end
 	G.Invite( name )
 	edit:SetText( RPL.WS( "" ) )
-	RPL.Toast( RPL.F( RPL.L.toastInvited, name ) )
+	RPL.Trace( RPL.F( RPL.L.toastInvited, name ) )
 end
 
 --------------------------------------------------------------------------------
@@ -712,19 +719,27 @@ local READY_SHOW_AFTER = 15 -- секунд показываем результ�
 
 local function OnReady()
 	local st = RPL.st
-	if not st or not st.canReady then RPL.Toast( RPL.L.toastReadyRights ) return end
-	if st.readyActive then RPL.Toast( RPL.L.toastReadyBusy ) return end
+	if not st or not st.canReady then RPL.Trace( RPL.L.toastReadyRights ) return end
+	if st.readyActive then RPL.Trace( RPL.L.toastReadyBusy ) return end
 	G.StartReadyCheck( st.kind )
 	RPL.readyMine = true
 end
 
+local readyHideCall = nil
 local function OnReadyStarted()
-	RPL.readyShow, RPL.readyUntil = true, nil
+	if readyHideCall then common.CancelDelayedCall( readyHideCall ) readyHideCall = nil end
+	RPL.readyShow = true
 	RPL.Refresh()
 end
 
 local function OnReadyEnded()
-	RPL.readyShow, RPL.readyUntil = true, RPL.tick + READY_SHOW_AFTER
+	if readyHideCall then common.CancelDelayedCall( readyHideCall ) readyHideCall = nil end
+	RPL.readyShow = true
+	readyHideCall = common.DelayedCall( READY_SHOW_AFTER * 1000, function()
+		readyHideCall = nil
+		RPL.readyShow = false
+		RPL.Refresh()
+	end )
 	RPL.Refresh()
 	-- итог — тому, кто запускал проверку из аддона
 	if not RPL.readyMine then return end
@@ -738,12 +753,12 @@ local function OnReadyEnded()
 		elseif e.ready ~= "ready" then wait[ #wait + 1 ] = e.name end
 	end
 	if #notReady == 0 and #wait == 0 then
-		RPL.Toast( RPL.F( RPL.L.toastReadyAll, n ) )
+		RPL.Trace( RPL.F( RPL.L.toastReadyAll, n ) )
 	else
 		local parts = {}
 		if #notReady > 0 then parts[ #parts + 1 ] = RPL.F( RPL.L.toastReadyNot, table.concat( notReady, ", " ) ) end
 		if #wait > 0 then parts[ #parts + 1 ] = RPL.F( RPL.L.toastReadyWait, table.concat( wait, ", " ) ) end
-		RPL.Toast( table.concat( parts, ". " ) )
+		RPL.Trace( table.concat( parts, ". " ) )
 	end
 end
 
@@ -809,7 +824,7 @@ local function OnDelete( params )
 	if not f then return end
 	if RPL.link == id then ResetLink() end
 	RPL.savedDirty = true
-	RPL.Toast( RPL.F( RPL.L.toastDeleted, f.name ) )
+	RPL.Trace( RPL.F( RPL.L.toastDeleted, f.name ) )
 	RPL.Refresh()
 end
 
@@ -840,12 +855,12 @@ local function OnSnapshot()
 	-- Ожидаем: идёт сбор снимка, пришли ещё не все — ПКМ заменил бы снимок неполным
 	-- составом. Не заменяем и говорим, как запомнить новый состав.
 	if RPL.link == Store.QUICK and Store.QuickIsSnap() and RPL.asm and RPL.asm.active then
-		RPL.Toast( RPL.L.toastQuickBusy )
+		RPL.Trace( RPL.L.toastQuickBusy )
 		return
 	end
 	if f and RPL.link ~= Store.QUICK then
 		Store.SetQuickRef( RPL.link )
-		RPL.Toast( RPL.F( RPL.L.toastQuickRef, f.name ) )
+		RPL.Trace( RPL.F( RPL.L.toastQuickRef, f.name ) )
 		return
 	end
 	local rec = V.BuildRecord( st, RPL.model )
@@ -856,7 +871,7 @@ local function OnSnapshot()
 	RPL.asm = nil
 	RPL.link = Store.QUICK
 	Store.SetLink( Store.QUICK )
-	RPL.Toast( RPL.F( RPL.L.toastQuickSnap, name ) )
+	RPL.Trace( RPL.F( RPL.L.toastQuickSnap, name ) )
 end
 
 -- Shift+ПКМ: вне группы — собрать «Быстрое»; в своём (связанном) формировании —
@@ -884,10 +899,10 @@ local function OnQuickDelete()
 	if Store.QuickIsSnap() then
 		Store.ClearQuick()
 		if RPL.link == Store.QUICK then ResetLink() end
-		RPL.Toast( RPL.L.toastQuickDeleted )
+		RPL.Trace( RPL.L.toastQuickDeleted )
 	elseif Store.QuickKey() then
 		Store.ClearQuick()
-		RPL.Toast( RPL.L.toastQuickRemoved )
+		RPL.Trace( RPL.L.toastQuickRemoved )
 	end
 	RPL.Refresh()
 end
@@ -954,7 +969,7 @@ local function OnDialogOk()
 	if d.mode == "rename" then
 		Store.Rename( d.id, name )
 		local f = Store.Get( d.id )
-		RPL.Toast( RPL.F( RPL.L.toastRenamed, f and f.name or name ) )
+		RPL.Trace( RPL.F( RPL.L.toastRenamed, f and f.name or name ) )
 	elseif d.mode == "quick" then
 		-- снимок из «Быстрого» -> в «Сохранённые»; «Быстрое» и связь переходят на сохранённое
 		local snap = Store.Get( Store.QUICK )
@@ -967,7 +982,7 @@ local function OnDialogOk()
 			RPL.link = id
 			Store.SetLink( id )
 		end
-		RPL.Toast( RPL.F( RPL.L.toastSaved, Store.Get( id ).name ) )
+		RPL.Trace( RPL.F( RPL.L.toastSaved, Store.Get( id ).name ) )
 	else
 		local st = RPL.st
 		if st.kind == "none" then CloseDialog() return end
@@ -981,7 +996,7 @@ local function OnDialogOk()
 		RPL.order = {}
 		local msg = RPL.F( RPL.L.toastSaved, Store.Get( id ).name )
 		if skipped > 0 then msg = RPL.F( RPL.L.toastForeign, msg, skipped ) end
-		RPL.Toast( msg )
+		RPL.Trace( msg )
 	end
 	RPL.savedDirty = true
 	CloseDialog()
@@ -998,7 +1013,7 @@ local function OnUpdate()
 	RPL.savedDirty = true
 	local msg = RPL.F( RPL.L.toastUpdated, f.name )
 	if skipped > 0 then msg = RPL.F( RPL.L.toastForeign, msg, skipped ) end
-	RPL.Toast( msg )
+	RPL.Trace( msg )
 	RPL.Refresh()
 end
 
@@ -1040,7 +1055,7 @@ local function FactionText( fid )
 end
 
 local function CrossDump()
-	local D = function( ... ) RPL.Chat( "[RPL cross] " .. table.concat( { ... }, " " ), "notice" ) end
+	local D = function( ... ) RPL.Log( "[RPL cross] " .. table.concat( { ... }, " " ) ) end
 	local myId = avatar.GetId()
 	D( "я:", DS( object.GetName( myId ) ), "сервер=" .. DS( unit.GetPlayerShardName( myId ) ),
 		"миссия=" .. DS( mission.GetShardName() ), "фракция=" .. FactionText( unit.GetFactionId( myId ) ) )
@@ -1072,10 +1087,6 @@ local function OnSecond()
 		CrossDump()
 	end
 	--@end
-	RPL.ToastTick()
-	if RPL.readyUntil and RPL.tick >= RPL.readyUntil then
-		RPL.readyShow, RPL.readyUntil = false, nil
-	end
 	if RPL.placing > 0 then
 		RPL.placing = RPL.placing - 1
 		local left = RPL.model and ( #RPL.model.misplaced + #RPL.model.misordered ) or 0
@@ -1133,19 +1144,7 @@ local CHANGE_EVENTS = {
 --------------------------------------------------------------------------------
 -- Запуск
 --------------------------------------------------------------------------------
--- Колокольчик в шапке: показывать ли уведомления
-local function RenderBell()
-	RPL.SetTex( RPL.W( "BellIcon" ), "Icons", RPL.toasts and "BELL_ON" or "BELL_OFF" )
-end
-
-local function OnBell()
-	Store.SetToasts( not RPL.toasts )
-	RenderBell()
-	RPL.Toast( RPL.toasts and RPL.L.toastsOn or RPL.L.toastsOff, true )
-end
-
 local REACTIONS = {
-	rpl_bell = OnBell,
 	rpl_toggle = OnToggle,
 	rpl_close = OnClose,
 	rpl_tab_current = function() SetTab( "current" ) end,
@@ -1223,7 +1222,6 @@ local function Start()
 	started = true
 	Store.LoadSettings() --@debug
 	Store.Load()
-	Store.LoadGlobal()
 	-- связь из конфига переживает перезаход: вне игры сменить отряд нельзя.
 	-- Если после входа 2 секунды подряд вне группы — сбросится, как при выходе из формирования.
 	RPL.link = Store.GetLink()
@@ -1232,14 +1230,11 @@ local function Start()
 	V.Init()
 	RPL.Show( V.ui.window, false )
 	RPL.Show( RPL.W( "SaveDialog" ), false )
-	RPL.Show( RPL.W( "Toast" ), false )
 	RPL.Show( RPL.W( "SavedRow" ), false )
-	RenderBell()
 
 	RPL.MoveWindowPlaces()
 	DnD.Init( RPL.W( "RPLHost" ), RPL.W( "RPLButton" ), true, true )
 	DnD.Init( V.ui.window, RPL.W( "Header" ), true, true )
-	DnD.Init( RPL.W( "Toast" ), nil, true, true )
 	HookDnD()
 
 	for name, fn in pairs( REACTIONS ) do common.RegisterReactionHandler( Reaction( name, fn ), name ) end

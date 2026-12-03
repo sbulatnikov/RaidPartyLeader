@@ -17,7 +17,6 @@ end
 RPL.NICK_MIN = 3
 RPL.NICK_MAX = 14
 RPL.NAME_MAX = 40            -- длина названия формирования
-RPL.TOAST_TIME = 8          -- секунд; пока тост тащат, он не исчезает
 RPL.DEBUG = false           -- отладка в чат; включается в конфиге: debug=true (см. Storage.LoadSettings) --@debug
 
 --------------------------------------------------------------------------------
@@ -220,14 +219,14 @@ local function Join( ... )
 end
 
 --@debug
--- Отладочная сборка: сообщения в чат при RPL.DEBUG (в обычной сборке этого блока нет)
+-- Отладочная сборка: запись в журнал при RPL.DEBUG (в обычной сборке этого блока нет)
 function RPL.Log( ... )
-	if RPL.DEBUG then RPL.Chat( Join( ... ), "message" ) end
+	if RPL.DEBUG then common.LogInfo( "common", RPL.WS( "[RPL] " .. Join( ... ) ) ) end
 end
 --@end
 
 function RPL.Warn( ... )
-	RPL.Chat( Join( ... ), "warning" )
+	RPL.Log( Join( ... ) ) --@debug
 end
 
 function RPL.Copy( t )
@@ -393,26 +392,9 @@ end
 --------------------------------------------------------------------------------
 -- Тост
 --------------------------------------------------------------------------------
-RPL.toastLeft = 0
-RPL.toasts = true           -- показывать уведомления; общая настройка, см. Store.LoadGlobal
-
--- always = true — показать, даже если уведомления выключены: так идут подтверждения,
--- без которых действие не выполнить («нажмите ещё раз»), и ответ самого колокольчика.
-function RPL.Toast( text, always )
-	if not RPL.toasts and not always then return end
-	RPL.SetText( RPL.W( "ToastText" ), text )
-	RPL.Show( RPL.W( "Toast" ), true )
-	RPL.toastLeft = RPL.TOAST_TIME
-end
-
-function RPL.ToastTick()
-	local id = DnD and DnD.Dragging
-	local w = id and DnD.Widgets and DnD.Widgets[ id ]
-	if w and w.wtMovable:GetName() == "Toast" then return end -- тащат: не прячем
-	if RPL.toastLeft > 0 then
-		RPL.toastLeft = RPL.toastLeft - 1
-		if RPL.toastLeft <= 0 then RPL.Show( RPL.W( "Toast" ), false ) end
-	end
+-- Рутинные результаты действий остаются только в отладочном журнале.
+function RPL.Trace( text )
+	RPL.Log( text ) --@debug
 end
 
 -- До версии 0.11.5 форма аддона называлась MainForm. LibDnD хранит места кнопки и окон под ключами

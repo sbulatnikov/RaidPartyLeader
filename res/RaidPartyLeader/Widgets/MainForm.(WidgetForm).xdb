@@ -6,7 +6,6 @@
 		<Item href="RPLWindow.(WidgetPanel).xdb" />
 		<Item href="RPLHost.(WidgetPanel).xdb" />
 		<Item href="SaveDialog.(WidgetPanel).xdb" />
-		<Item href="Toast.(WidgetPanel).xdb" />
 	</Children>
 	<Placement>
 		<X>

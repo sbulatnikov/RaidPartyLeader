@@ -46,18 +46,6 @@ local function ReadGlobal()
 	return type( g ) == "table" and g or {}
 end
 
--- Уведомления включены, пока их не выключили колокольчиком в шапке окна
-function Store.LoadGlobal()
-	RPL.toasts = ReadGlobal().toasts ~= false
-end
-
-function Store.SetToasts( on )
-	RPL.toasts = on and true or false
-	local g = ReadGlobal()
-	g.toasts = RPL.toasts
-	userMods.SetGlobalConfigSection( common.GetAddonName(), g )
-end
-
 --@debug
 -- Отладочная сборка: ключ debug=true|false в глобальной секции конфига
 -- (Mods/Configs/RaidPartyLeader/user.cfg, блок global). Править файл при закрытой игре.
