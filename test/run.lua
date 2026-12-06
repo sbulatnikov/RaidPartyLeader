@@ -64,7 +64,7 @@ react( "rpl_toggle" ) second()
 check( RPL.link == nil and RPL.tab == "current", "старт: без связи" )
 check( CONFIG.RaidPartyLeader.autoRetry == nil, "старт: ключ autoRetry убран" )
 check( FIND( "EmptyView" ).visible, "старт: «Вы не в группе»" )
-check( RPL.VERSION == "0.11.6", "версия 0.11.6" )
+check( RPL.VERSION == "0.11.7", "версия 0.11.7" )
 
 -- 2. Неизвестный состав: ровно как в сохранённом «Пати», но связи нет — угадывания больше нет
 SET( "party", { { ME, "Ксаэль", "Сельвия", "Тиаль", "Ферония", "Дорн" } } )
@@ -227,15 +227,22 @@ check( TEXT( "MenuText1" ) == "Отменить сбор" and not FIND( "MenuOpt
 react( "rpl_menu_pick", "MenuOpt1" ) second()
 check( RPL.link == nil and RPL.asm == nil, "«Отменить сбор»: связи и сбора нет" )
 
--- 16. Идёт сбор снимка: ПКМ без Shift снимок не затирает
-SET( "small", G12 ) second()
+-- 16. При сборе снимка ПКМ сохраняет только текущих участников
+SET( "party", { { ME, "Вельмира", "Тарвин" } } ) second()
 rmb( false )
 LEAVE() second( 3 )
 INVITES = {}
 rmb( true ) second()
 SET( "party", { { ME, "Вельмира" } } ) second()
+check( RPL.asm and RPL.asm.active, "сбор ждёт отсутствующего участника" )
 rmb( false ) second()
-check( #Store.Get( Store.QUICK ).members == 12 and ( toast() == "" ), "идёт сбор снимка: ПКМ его не затирает" )
+local snap = Store.Get( Store.QUICK )
+check( snap.kind == "party" and #snap.members == 2 and snap.members[ 2 ].n == "Вельмира"
+	and RPL.asm == nil, "ПКМ сохраняет текущую группу и завершает сбор" )
+LEAVE() second( 3 )
+INVITES = {}
+rmb( true ) second()
+check( #INVITES == 1 and INVITES[ 1 ].to == "Вельмира", "новый снимок зовёт только принявших приглашение" )
 
 -- 17. В формировании только мы сами: вне группы сбор не начинается
 LEAVE() second( 3 )

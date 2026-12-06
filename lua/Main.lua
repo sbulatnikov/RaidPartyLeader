@@ -852,12 +852,6 @@ local function OnSnapshot()
 	local st = RPL.st
 	if not st or st.kind == "none" or not RPL.model then return end
 	local f = Store.Get( RPL.link )
-	-- Ожидаем: идёт сбор снимка, пришли ещё не все — ПКМ заменил бы снимок неполным
-	-- составом. Не заменяем и говорим, как запомнить новый состав.
-	if RPL.link == Store.QUICK and Store.QuickIsSnap() and RPL.asm and RPL.asm.active then
-		RPL.Trace( RPL.L.toastQuickBusy )
-		return
-	end
 	if f and RPL.link ~= Store.QUICK then
 		Store.SetQuickRef( RPL.link )
 		RPL.Trace( RPL.F( RPL.L.toastQuickRef, f.name ) )
