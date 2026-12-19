@@ -3,12 +3,12 @@
 	<Name>LinkState</Name>
 	<Placement>
 		<X>
-			<Pos>43</Pos>
+			<Pos>14</Pos>
 			<Align>WIDGET_ALIGN_BOTH</Align>
-			<HighPos>330</HighPos>
+			<HighPos>14</HighPos>
 		</X>
 		<Y>
-			<Pos>29</Pos>
+			<Pos>41</Pos>
 			<Size>19</Size>
 		</Y>
 	</Placement>

@@ -447,6 +447,18 @@ local function InviteLabel( st, f, count )
 	return RPL.F( RPL.L.inviteAll, count )
 end
 
+-- Нижняя строка проходит под кнопками по всей ширине панели.
+local linkStateWidth
+local linkButtons = { "LinkPickButton", "UpdateButton", "SaveAsNewButton", "SaveButton" }
+local function RenderLinkState( text )
+	local P = RPL.Px
+	local y = P( text == "" and 12 or 3 )
+	for _, name in ipairs( linkButtons ) do SetPosY( RPL.W( name ), y ) end
+	SetPosY( RPL.W( "LinkTitle" ), y + P( 6 ) )
+	SetPosY( RPL.W( "LinkIcon" ), y + P( 7 ) )
+	RPL.SetText( RPL.W( "LinkState" ), text )
+end
+
 local function RenderCurrent()
 	local m = RPL.model
 	local st, f = m.st, m.f
@@ -472,15 +484,24 @@ local function RenderCurrent()
 	local stateText = f and ( summary or "" ) or RPL.L.notSaved
 	-- кому не хватило места из-за «не из состава» — последние по местам
 	if #m.overflow > 0 then
-		local o = RPL.F( RPL.L.diffOverflow, table.concat( m.overflow, ", " ) )
-		stateText = ( stateText ~= "" ) and ( stateText .. " · " .. o ) or o
+		local sep = stateText ~= "" and " · " or ""
+		local overflow = RPL.F( RPL.L.diffOverflow, table.concat( m.overflow, ", " ) )
+		-- Для шрифта 14 оставляем в среднем 7,5 пикселя на символ.
+		local limit = math.floor( linkStateWidth / 7.5 )
+		if RPL.CharLen( stateText .. sep .. overflow ) > limit then
+			if string.sub( stateText, 1, #RPL.L.diffPrefix ) == RPL.L.diffPrefix then
+				stateText = string.sub( stateText, #RPL.L.diffPrefix + 1 )
+			end
+			if RPL.CharLen( stateText .. sep .. overflow ) > limit then
+				overflow = "без места: " .. #m.overflow
+			end
+		end
+		stateText = stateText .. sep .. overflow
 	end
-	RPL.SetText( RPL.W( "LinkState" ), stateText )
-	-- нет второй строки — название по центру панели, без пустоты под ним
-	SetPosY( RPL.W( "LinkTitle" ), RPL.Px( stateText == "" and 14 or 6 ) )
+	RenderLinkState( stateText )
 	local canUpdate = saved and differs and st.kind ~= "none"
 	local canSave = not saved
-	-- текст занимает всё место до видимых кнопок справа
+	-- Только название ограничено кнопками верхней строки.
 	local P = RPL.Px
 	local reserve = canUpdate and ( P( 175 ) + P( 90 ) + P( 8 ) ) or ( canSave and ( P( 7 ) + P( 140 ) + P( 8 ) ) ) or P( 7 )
 	-- выбор сохранённого вручную (вступил в чужой отряд, собрал руками) — левее кнопок
@@ -492,7 +513,6 @@ local function RenderCurrent()
 		reserve = reserve + P( 32 ) + P( 8 )
 	end
 	SetHighX( RPL.W( "LinkTitle" ), reserve )
-	SetHighX( RPL.W( "LinkState" ), reserve )
 	RPL.Show( RPL.W( "UpdateButton" ), canUpdate )
 	RPL.Show( RPL.W( "SaveAsNewButton" ), canUpdate )
 	local save = RPL.W( "SaveButton" )
@@ -707,6 +727,7 @@ local function SetWindowWidth( cols )
 	-- в отряде окно чуть шире: в нижнем ряду слева «Пригласить всех» и «Расставить»,
 	-- справа готовность и роли — им нужно не пересекаться
 	local w = math.max( P( cols > 1 and 540 or 470 ), 2 * P( 14 ) + P( ( cols - 1 ) * 214 ) + P( 206 ) )
+	linkStateWidth = w - 2 * ( P( 14 ) + P( 12 ) )
 	local p = ui.window:GetPlacementPlain()
 	p.sizeX = w
 	local screen = common.GetPosConverterParams()

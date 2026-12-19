@@ -165,6 +165,11 @@ check( RPL.link == nil, "чужой отряд: связи нет" )
 RPL.link = 2 Store.SetLink( 2 ) RPL.Refresh() -- скрепка (как OnMenuPick)
 check( string.find( TEXT( "LinkState" ), "не из состава 1", 1, true ) and string.find( TEXT( "LinkState" ), "не помещаются: Иссандра", 1, true ),
 	"скрепка: «не из состава 1 · не помещаются: Иссандра» (" .. TEXT( "LinkState" ) .. ")" )
+check( FIND( "LinkState" ).pl.highPosX <= RPL.Px( 12 ) and FIND( "LinkTitle" ).pl.highPosX > 0,
+	"только название ограничено кнопками" )
+for _, button in ipairs( { "LinkPickButton", "UpdateButton", "SaveAsNewButton", "SaveButton" } ) do
+	check( FIND( button ).pl.posY + RPL.Px( 30 ) <= RPL.Px( 34 ), "кнопка выше строки изменений: " .. button )
+end
 check( TEXT( "InviteAllButton" ) == "Пригласить всех · 1", "кнопка считает только тех, кто влезет" )
 local stranger = RPL.st.byName[ "Чужак" ]
 check( stranger and stranger.stranger, "Чужак помечен «не из состава»" )
@@ -568,6 +573,18 @@ check( added and not Store.EditMember( id, 2, 2, nil, "player" ), "повтор 
 check( not Store.EditMember( id, 2, 1, "Другой", nil ) and Store.MemberAt( original, 2, 1 ).n == "Player", "устаревшее подтверждение не удалит замену" )
 check( Store.EditMember( id, 1, 1, ME ) and not original.leader, "удаление лидера очищает сохранённую корону" )
 check( not Store.EditMember( id, 5, 1, nil, "Игрок" ), "места вне сетки недоступны" )
+
+LEAVE() second( 3 )
+local many = { {}, {} }
+for i = 1, 12 do
+	local g = i <= 6 and 1 or 2
+	table.insert( many[ g ], i == 1 and ME or "Участник" .. i )
+end
+SET( "small", many ) second()
+RPL.link = 2
+react( "rpl_tab_current" )
+check( string.find( TEXT( "LinkState" ), "без места: 11", 1, true ) and RPL.CharLen( TEXT( "LinkState" ) ) <= 73,
+	"вместо длинного списка виден счётчик: " .. TEXT( "LinkState" ) )
 
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )

@@ -8,8 +8,8 @@
 			<HighPos>17</HighPos>
 		</X>
 		<Y>
-			<Pos>14</Pos>
-			<Size>55</Size>
+			<Pos>7</Pos>
+			<Size>65</Size>
 		</Y>
 	</Placement>
 	<BackLayer href="Textures/PanelFrame.Frame_8_8_8_8.(WidgetLayerTiledTexture).xdb" />
