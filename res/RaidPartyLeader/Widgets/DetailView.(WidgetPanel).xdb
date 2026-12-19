@@ -22,7 +22,6 @@
 		<Item href="QuickSaveButton.(WidgetButton).xdb" />
 		<Item href="QuickDeleteButton.(WidgetButton).xdb" />
 		<Item href="StartInviteButton.(WidgetButton).xdb" />
-		<Item href="InviteNote.(WidgetTextView).xdb" />
 	</Children>
 	<Visible>false</Visible>
 	<PickChildrenOnly>true</PickChildrenOnly>

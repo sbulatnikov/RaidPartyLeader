@@ -30,7 +30,7 @@
 				<FormatFileRef href="../Texts/StartInviteButton.Disabled.txt" />
 			</StateDisabled>
 			<Reaction>rpl_start_invite</Reaction>
-			<ReactionOnUp>true</ReactionOnUp>
+			<ReactionOnUp>false</ReactionOnUp>
 		</Item>
 	</Variants>
 	<TextStyle>

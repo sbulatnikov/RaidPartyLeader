@@ -9,10 +9,10 @@ RPL.sel = nil            -- имя выбранного участника
 RPL.link = nil           -- с чем связан текущий состав: id сохранённого или Store.QUICK (снимок)
 RPL.detailId = nil
 RPL.order = {}           -- визуальный порядок внутри группы: [ник] = число
-RPL.asm = nil            -- сбор: { active, roles = {}, convertAt, raidSince, inviteRestAt, lootTry, rolesManual, lootManual }
-RPL.placing = 0          -- сколько секунд ещё расставлять по местам
+RPL.asm = nil            -- сбор: { active, roles = {}, convertAt, raidSince, lootTry, rolesManual, lootManual }
+RPL.placing = 0          -- оставшееся время без прогресса
 RPL.readyShow = false    -- показывать ли на карточках результат проверки готовности
-RPL.dialog = nil         -- { mode = "new" | "copy" | "rename", id }
+RPL.dialog = nil         -- { mode, id, g, k, oldName }
 RPL.savedDirty = true
 RPL.st = nil
 RPL.model = nil
@@ -29,7 +29,39 @@ local firstTurn = 0 -- сбор отряда вне группы: кого по 
 --------------------------------------------------------------------------------
 local pace = { waiting = false, untilTick = 0 }
 
+-- Считаем время без прогресса, а не общую длительность расстановки.
+local PLACE_IDLE = 30
+local moves = {}
+local function WaitingForMove( op, st )
+	local a = st.byName[ op.a ]
+	if not a or a.uid ~= op.uid then return false end
+	if not op.b then return a.g == op.from end
+	local b = st.byName[ op.b ]
+	if not b or b.uid ~= op.other then return false end
+	if op.from == op.to then
+		return a.g == op.from and b.g == op.from and ( a.s < b.s ) == op.before
+	end
+	return a.g == op.from and b.g == op.to
+end
+
+local function CheckMoves( st )
+	local waiting = false
+	for i = #moves, 1, -1 do
+		local op = moves[ i ]
+		if ( RPL.placing == 0 and RPL.tick - op.tick >= 5 ) or not WaitingForMove( op, st ) then
+			table.remove( moves, i )
+			pace.waiting = false
+			if RPL.placing > 0 then RPL.placing = PLACE_IDLE end
+		elseif RPL.tick == op.tick then
+			waiting = true
+		end
+	end
+	return waiting
+end
+
 local function CanAct()
+	if CheckMoves( RPL.st ) then return false end
+	if RPL.placing > 0 then return true end
 	return not pace.waiting or RPL.tick >= pace.untilTick
 end
 
@@ -39,7 +71,6 @@ local function Acted()
 end
 
 local PlaceStep -- объявлена ниже, в разделе «Расстановка»
-local InviteMissing -- объявлена ниже, в разделе «Приглашения и сбор»
 
 --------------------------------------------------------------------------------
 -- Обновление
@@ -53,22 +84,23 @@ local function SyncAssembly( st, f )
 		if t.n ~= st.me and not st.byName[ t.n ] then left = left + 1 end
 	end
 	-- группа стала отрядом: роли выдаём не сразу, а через пару секунд (RoleStep).
-	-- Как SaveRaid: отряд появился — один раз зовём всех остальных (через секунду, когда
-	-- отряд уже принимает приглашения). Дальше — «Пригласить всех» / Shift+ПКМ.
 	if RPL.IsRaidKind( st.kind ) and not RPL.IsRaidKind( prevKind ) then
 		asm.raidSince = RPL.tick
-		if asm.active and prevKind == "party" and left > 0 then asm.inviteRestAt = RPL.tick + 1 end
+		asm.convertAt = nil
 	end
 	-- собрано, когда все пришли И тип совпал (группа уже стала отрядом нужного вида):
 	-- расставляем по местам; роли и дележ выставят RoleStep / LootStep
 	local kindReady = not f or f.kind == st.kind
 	if left == 0 and kindReady and asm.active then
-		asm.active = false
-		asm.inviteRestAt = nil
+		if RPL.IsRaidKind( st.kind ) and not st.meEntry then return end
 		local m = V.BuildCurrent( st )
 		local off = #m.misplaced + #m.misordered
-		if off > 0 and st.canManage and RPL.IsRaidKind( st.kind ) then
-			RPL.placing = 30
+		-- Последний участник может появиться раньше прав управления.
+		-- До подтверждения прав оставляем сбор активным, приглашений здесь нет.
+		if off > 0 and not st.canManage then return end
+		asm.active = false
+		if off > 0 and RPL.IsRaidKind( st.kind ) then
+			RPL.placing = PLACE_IDLE
 			RPL.Trace( RPL.L.toastAssembledPlace )
 		else
 			RPL.Trace( RPL.L.toastAssembled )
@@ -161,12 +193,22 @@ local function MaybeConvert( st, f )
 	G.Convert( f.kind )
 end
 
+local leaderConfirm, leaderCall
+
+local function CancelLeader()
+	if not leaderConfirm then return end
+	if leaderCall then common.CancelDelayedCall( leaderCall ) end
+	leaderCall, leaderConfirm = nil, nil
+	V.ConfirmLeader()
+end
+
 local function ResetLink()
 	RPL.link = nil
 	Store.SetLink( nil )
 	RPL.asm = nil
 	firstTurn = 0
 	RPL.placing = 0
+	moves = {}
 	RPL.order = {}
 	RPL.sel = nil
 end
@@ -192,6 +234,9 @@ function RPL.Refresh()
 		end
 	end
 	if RPL.sel and not st.byName[ RPL.sel ] then RPL.sel = nil end
+	if leaderConfirm and ( RPL.sel ~= leaderConfirm.name or not st.isLeader or st.byName[ RPL.sel ].offline ) then
+		CancelLeader()
+	end
 	if RPL.link and not Store.Get( RPL.link ) then ResetLink() end
 	-- Связь — только действием игрока (сбор, скрепка, ПКМ), никакого угадывания.
 	-- Собирали вне группы, а вступили в чужое формирование (наши приглашения у людей
@@ -211,17 +256,10 @@ function RPL.Refresh()
 	local f = Store.Get( RPL.link )
 	SyncAssembly( st, f )
 	MaybeConvert( st, f )
-	-- отряд появился (после приглашения первого) — один раз зовём остальных
-	local asm = RPL.asm
-	if asm and asm.active and asm.inviteRestAt and RPL.tick >= asm.inviteRestAt then
-		asm.inviteRestAt = nil
-		-- Ожидаем: отряд не наш (первый по местам сам позвал нас к себе) и приглашать
-		-- нам нельзя — остальных не зовём
-		if st.canInvite then InviteMissing( f ) end
-	end
 	prevKind = st.kind
 	V.Render()
 	-- одна автоматическая операция за раз
+	if RPL.placing > 0 and ( not RPL.IsRaidKind( st.kind ) or not st.meEntry ) then return end
 	if CanAct() then
 		local acted = false
 		if RPL.placing > 0 then
@@ -253,7 +291,7 @@ local function EnsureAsm()
 	return RPL.asm
 end
 
-function RPL.InviteNow( name )
+local function InviteNow( name )
 	G.Invite( name ) -- в отряд, если он есть, иначе в группу
 	RPL.Log( "приглашение:", name ) --@debug
 end
@@ -275,12 +313,10 @@ end
 --   вне группы: группа — всех; отряд — одного: сначала первого по местам, при каждом
 --     следующем нажатии — следующего (первый может быть не в сети, а узнать это вне группы
 --     нельзя). Приглашения в группу пачкой повисли бы открытыми, когда она станет отрядом.
---     Кто примет — группа станет отрядом
---     (MaybeConvert), и остальных аддон позовёт сам один раз (SyncAssembly, inviteRestAt);
---   в группе, а собираем отряд: сначала превращаем группу, остальных — когда отряд появится;
+--     После превращения группы в отряд остальных зовём только по следующему нажатию.
 --   иначе: всех, сколько помещается. Места считаются по всем в составе, и по
 --     «не из состава» тоже: по порядку мест последние не помещаются.
-InviteMissing = function( f )
+local function InviteMissing( f )
 	local st = RPL.st
 	if not f or not st then return 0 end
 	EnsureAsm()
@@ -288,7 +324,7 @@ InviteMissing = function( f )
 	if st.kind == "none" and RPL.IsRaidKind( f.kind ) then
 		if #list == 0 then return 0 end
 		firstTurn = firstTurn % #list + 1
-		RPL.InviteNow( list[ firstTurn ].n )
+		InviteNow( list[ firstTurn ].n )
 		return 1
 	end
 	if st.kind == "party" and RPL.IsRaidKind( f.kind ) and #st.list >= 2 then
@@ -296,19 +332,24 @@ InviteMissing = function( f )
 		MaybeConvert( st, f )
 		return 0
 	end
+	local sent = {}
 	local free = V.FreeSlots( st, f )
 	local n = 0
 	for _, t in ipairs( list ) do
 		if n >= free then break end
-		RPL.InviteNow( t.n )
-		n = n + 1
+		local key = RPL.Lower( t.n )
+		if not sent[ key ] then
+			sent[ key ] = true
+			InviteNow( t.n )
+			n = n + 1
+		end
 	end
 	return n
 end
 
 local function InviteOne( name )
 	EnsureAsm()
-	RPL.InviteNow( name )
+	InviteNow( name )
 end
 
 -- Собрать формирование key (id сохранённого или Store.QUICK) или привести его в боевую
@@ -319,14 +360,11 @@ local function Assemble( key, fresh )
 	local f = Store.Get( key )
 	local st = RPL.st
 	if not f or not st then return end
-	if RPL.KindBlocked( st.kind, f.kind ) then
-		RPL.Trace( RPL.F( RPL.L.noteKind, RPL.L.kindIn[ st.kind ] or "", RPL.L.kindTo[ f.kind ] or "" ) )
-		return
-	end
+	if RPL.KindBlocked( st.kind, f.kind ) then return end
 	-- Ожидаем: вне группы, а в формировании только мы сами — звать некого, сбор не начинаем
 	-- (иначе он висел бы «идёт сбор» без конца)
 	if st.kind == "none" and #Missing( st, f ) == 0 then return end
-	if RPL.link ~= key then firstTurn = 0 end
+	if RPL.link ~= key then firstTurn, RPL.placing, moves = 0, 0, {} end
 	if RPL.link ~= key or fresh then
 		RPL.order = {}
 		RPL.asm = nil
@@ -342,6 +380,35 @@ end
 --------------------------------------------------------------------------------
 -- Расстановка
 --------------------------------------------------------------------------------
+-- Если событие опоздало, дважды проверяем реальные места без повторной команды.
+local function CheckSoon( op, delay )
+	common.DelayedCall( delay, function()
+		if #moves > 0 and moves[ #moves ] == op and RPL.placing > 0 then RPL.Refresh() end
+	end )
+end
+
+local function PlaceMember( st, a, to, b )
+	-- Не трогаем участников незавершённой операции. При переносе меняется
+	-- вместимость групп, поэтому в эти группы пока не переносим других.
+	for _, op in ipairs( moves ) do
+		if a.name == op.a or a.name == op.b or ( b and ( b.name == op.a or b.name == op.b ) ) then return false end
+		if not op.b and ( a.g == op.from or a.g == op.to or to == op.from or to == op.to ) then return false end
+	end
+	if b then
+		if not G.Swap( st, a, b ) then return false end
+	elseif not G.Move( st, a, to ) then
+		return false
+	end
+	local op = { a = a.name, uid = a.uid, from = a.g, to = to,
+		b = b and b.name, other = b and b.uid, before = b and a.s < b.s, tick = RPL.tick }
+	moves[ #moves + 1 ] = op
+	if RPL.placing > 0 then
+		CheckSoon( op, 150 )
+		CheckSoon( op, 400 )
+	end
+	return true
+end
+
 -- Один шаг = одна операция; следующий — после ответа сервера (см. темп).
 -- Группы идут без пропусков, поэтому перенос, который невозможен (группа полна,
 -- игрок последний в группе и уходит дальше, нужная группа ещё не появилась),
@@ -350,19 +417,29 @@ end
 PlaceStep = function( only )
 	local st, m = RPL.st, RPL.model
 	if not st or not m or not st.canManage or not RPL.IsRaidKind( st.kind ) then return false end
+	if only and CheckMoves( st ) then return false end
 	local target = m.target
+	-- Сначала взаимный обмен: не освобождаем группу, если игроки
+	-- могут сразу занять места друг друга.
 	for _, e in ipairs( m.misplaced ) do
 		if not only or only.name == e.name then
 			local tg = target[ e.name ].g
-			if G.CanMoveTo( st, e, tg ) then
-				G.Move( st, e, tg )
+			for _, o in ipairs( st.groups[ tg ] or {} ) do
+				local ot = target[ o.name ]
+				if ot and ot.g == e.g and PlaceMember( st, e, tg, o ) then return true end
+			end
+		end
+	end
+	for _, e in ipairs( m.misplaced ) do
+		if not only or only.name == e.name then
+			local tg = target[ e.name ].g
+			if PlaceMember( st, e, tg ) then
 				RPL.Log( "расстановка:", e.name, e.g, "->", tg ) --@debug
 				return true
 			end
 			for _, o in ipairs( st.groups[ tg ] or {} ) do
 				local ot = target[ o.name ]
-				if not ot or ot.g ~= tg then
-					G.Swap( st, e, o )
+				if ( not ot or ot.g ~= tg ) and PlaceMember( st, e, tg, o ) then
 					RPL.Log( "расстановка: обмен", e.name, "<->", o.name ) --@debug
 					return true
 				end
@@ -370,10 +447,10 @@ PlaceStep = function( only )
 		end
 	end
 	-- все в своих группах — восстанавливаем порядок внутри групп
-	if #m.misplaced == 0 or only then
+	if #m.misplaced == 0 or only or #moves > 0 then
 		for _, e in ipairs( m.misordered ) do
-			if ( not only or only.name == e.name ) and e.orderSwap then
-				G.Swap( st, e, e.orderSwap )
+			if ( not only or only.name == e.name ) and e.orderSwap
+				and PlaceMember( st, e, e.g, e.orderSwap ) then
 				RPL.Log( "порядок: обмен", e.name, "<->", e.orderSwap.name ) --@debug
 				return true
 			end
@@ -558,7 +635,24 @@ local function SwapEntries( a, b )
 	if G.Swap( RPL.st, a, b ) then Acted() end
 end
 
+local OpenDialog
+
+-- В карточке сохранённого координаты те же, но состав берём только из записи.
+local function EditSlot( params, remove )
+	if RPL.dialog then return end
+	local _, g, k = SlotFromWidget( params.widget )
+	local f = Store.Get( RPL.detailId )
+	if not f or not g or not k then return end
+	local member = Store.MemberAt( f, g, k )
+	if remove and member then
+		OpenDialog( "removeMember", f.id, g, k, member.n )
+	elseif not remove and not member then
+		OpenDialog( "addMember", f.id, g, k )
+	end
+end
+
 local function OnSlot( params )
+	if RPL.tab == "detail" then return EditSlot( params, false ) end
 	if RPL.tab ~= "current" then return end
 	local e, g, k = SlotFromWidget( params.widget )
 	RPL.Log( "слот", "группа=" .. tostring( g ), "место=" .. tostring( k ), "игрок=" .. tostring( e and e.name ), "выбран=" .. tostring( RPL.sel ) ) --@debug
@@ -591,6 +685,8 @@ local function OnHome( params )
 end
 
 local function OnRetry( params )
+	if RPL.tab == "detail" then return EditSlot( params, false ) end
+	if RPL.tab ~= "current" then return end
 	local e = SlotFromWidget( params.widget )
 	if e and e.pending then InviteOne( e.name ) end
 	RPL.Refresh()
@@ -604,6 +700,8 @@ local function RequireLeader()
 end
 
 local function OnKick( params )
+	if RPL.tab == "detail" then return EditSlot( params, true ) end
+	if RPL.tab ~= "current" then return end
 	local e = SlotFromWidget( params.widget )
 	if e and e.live and RequireLeader() then G.Kick( RPL.st, e ) Acted() end
 	Deselect()
@@ -654,9 +752,6 @@ end
 
 -- Передать лидерство выбранному. Это не отменить самому, поэтому нужно нажать дважды
 -- за 3 секунды: первое нажатие только предупреждает.
-local leaderConfirm = nil -- { name, t }
-local leaderCall = nil
-
 local function OnLeader()
 	local e = SelectedEntry()
 	local st = RPL.st
@@ -664,18 +759,16 @@ local function OnLeader()
 	if not RequireLeader() then return end
 	if e.offline then RPL.Trace( RPL.F( RPL.L.toastLeaderOffline, e.name ) ) return end
 	if not ( leaderConfirm and leaderConfirm.name == e.name and RPL.tick - leaderConfirm.t <= 3 ) then
+		CancelLeader()
 		leaderConfirm = { name = e.name, t = RPL.tick }
-		RPL.SetText( RPL.W( "ConfirmStatus" ), "Передать лидерство " .. e.name .. "? Нажмите ещё раз." )
-		if leaderCall then common.CancelDelayedCall( leaderCall ) leaderCall = nil end
+		V.ConfirmLeader( e.name )
 		leaderCall = common.DelayedCall( 3000, function()
-			leaderCall, leaderConfirm = nil, nil
-			RPL.SetText( RPL.W( "ConfirmStatus" ), "" )
+			leaderCall = nil
+			CancelLeader()
 		end )
 		return
 	end
-	leaderConfirm = nil
-	if leaderCall then common.CancelDelayedCall( leaderCall ) leaderCall = nil end
-	RPL.SetText( RPL.W( "ConfirmStatus" ), "" )
+	CancelLeader()
 	G.SetLeader( st, e )
 	Acted()
 	Deselect()
@@ -690,12 +783,17 @@ local function OnKickSelected()
 end
 
 local function OnInviteAll()
+	if RPL.tab ~= "current" then return end
 	if RPL.link then Assemble( RPL.link, false ) end
 	RPL.Refresh()
 end
 
 local function OnPlaceAll()
-	RPL.placing = 30 -- секунд на всю расстановку; шаги идут по одному
+	-- После долгого молчания сервера повтор разрешён только по команде игрока.
+	for i = #moves, 1, -1 do
+		if RPL.tick - moves[ i ].tick >= 5 then table.remove( moves, i ) end
+	end
+	RPL.placing = PLACE_IDLE
 	Deselect()
 	RPL.Refresh()
 end
@@ -707,7 +805,7 @@ local function OnInvite()
 		RPL.Trace( RPL.L.toastNick )
 		return
 	end
-	G.Invite( name )
+	InviteNow( name )
 	edit:SetText( RPL.WS( "" ) )
 	RPL.Trace( RPL.F( RPL.L.toastInvited, name ) )
 end
@@ -767,7 +865,7 @@ end
 -- Окно, вкладки, сохранённые
 --------------------------------------------------------------------------------
 local function ShowWindow( on )
-	if not on then CloseMenu() end
+	if not on then CloseMenu() CancelLeader() end
 	RPL.Show( V.ui.window, on )
 	RPL.Show( RPL.W( "RPLRing" ), on ) -- состояние кнопки «окно открыто»
 	if on then RPL.Refresh() end
@@ -834,6 +932,8 @@ end
 
 -- «Пригласить всех» на карточке сохранённого и во вкладке «Быстрое»
 local function OnStartInvite()
+	if RPL.tab ~= "detail" and RPL.tab ~= "quick" then return end
+	RPL.Refresh()
 	local f, key = V.DetailF()
 	local st = RPL.st
 	if not f or not st or not V.CanAssemble( st, f, key ) then return end
@@ -868,21 +968,19 @@ local function OnSnapshot()
 	RPL.Trace( RPL.F( RPL.L.toastQuickSnap, name ) )
 end
 
--- Shift+ПКМ: вне группы — собрать «Быстрое»; в своём (связанном) формировании —
--- привести его в боевую готовность; в неизвестном составе или без прав — ничего.
+-- Связанное формирование сохраняет приоритет. Если связь сбросилась,
+-- лидер по явному Shift+ПКМ заново выбирает «Быстрое».
 local function OnQuickAssemble()
 	local st = RPL.st
 	if not st then return end
-	if st.kind == "none" then
-		local key = Store.QuickKey()
-		if key then Assemble( key, true ) end
-		return
-	end
-	if not st.canInvite or not RPL.link or not Store.Get( RPL.link ) then return end
-	Assemble( RPL.link, true )
+	local key = ( st.kind ~= "none" and RPL.link ) or Store.QuickKey()
+	local f = Store.Get( key )
+	if f and V.CanAssemble( st, f, key ) then Assemble( key, true ) end
 end
 
 local function OnRmb( params )
+	-- При клике читаем состав и права, даже если событие ещё не пришло.
+	RPL.Refresh()
 	if RPL.Shift( params ) then OnQuickAssemble() else OnSnapshot() end
 	RPL.Refresh()
 end
@@ -904,38 +1002,44 @@ end
 --------------------------------------------------------------------------------
 -- Диалог сохранения / переименования
 --------------------------------------------------------------------------------
-local function OpenDialog( mode, id )
+OpenDialog = function( mode, id, g, k, oldName )
 	local st = RPL.st
-	RPL.dialog = { mode = mode, id = id }
-	local title, value, auto
-	if mode == "rename" then
+	local title, value = nil, ""
+	local label, confirm = "Название", "Сохранить"
+	if mode == "addMember" then
+		title = RPL.F( "Группа %d · Место %d", g, k )
+		label, confirm = "Ник игрока", "Добавить"
+	elseif mode == "removeMember" then
+		title = "Убрать из состава?"
+		label, confirm = oldName, "Удалить"
+	elseif mode == "rename" then
 		local f = Store.Get( id )
 		if not f then return end
 		title = RPL.L.dlgRename
 		value = f.name
-		auto = Store.AutoName( f.kind, f.id )
 	elseif mode == "quick" then
 		local f = Store.Get( Store.QUICK )
 		if not f then return end
 		title = RPL.L.dlgSaveQuick
-		value = ""
-		auto = Store.AutoName( f.kind, Store.NextId() )
 	else
 		local raidKind = RPL.IsRaidKind( st.kind )
 		title = raidKind and RPL.L.dlgSaveRaid or RPL.L.dlgSaveParty
-		value = ""
-		auto = Store.AutoName( st.kind, Store.NextId() )
 	end
+	RPL.dialog = { mode = mode, id = id, g = g, k = k, oldName = oldName }
+	RPL.SetText( RPL.W( "NameLabel" ), label )
+	RPL.SetLabel( RPL.W( "ConfirmButton" ), confirm )
+	RPL.Show( RPL.W( "NameEditBox" ), mode ~= "removeMember" )
 	RPL.SetText( RPL.W( "DialogTitle" ), title )
-	RPL.SetText( RPL.W( "DialogHint" ), RPL.F( RPL.L.dlgHint, auto ) )
+	RPL.SetText( RPL.W( "DialogHint" ), "" )
 	local edit = RPL.W( "NameEdit" )
 	edit:SetText( RPL.WS( value ) )
 	RPL.Show( RPL.W( "SaveDialog" ), true )
-	edit:SetFocus( true )
+	if mode ~= "removeMember" then edit:SetFocus( true ) end
 end
 
 local function CloseDialog()
 	RPL.dialog = nil
+	RPL.W( "NameEdit" ):SetFocus( false )
 	RPL.Show( RPL.W( "SaveDialog" ), false )
 end
 
@@ -943,6 +1047,18 @@ local function OnDialogOk()
 	local d = RPL.dialog
 	if not d then return end
 	local name = RPL.Trim( RPL.S( RPL.W( "NameEdit" ):GetText() ) )
+	if d.mode == "addMember" or d.mode == "removeMember" then
+		local ok, reason = Store.EditMember( d.id, d.g, d.k, d.oldName, name )
+		if reason then
+			RPL.SetText( RPL.W( "DialogHint" ), reason )
+			RPL.W( "NameEdit" ):SetFocus( true )
+			return
+		end
+		if ok then RPL.savedDirty = true end
+		CloseDialog()
+		V.Render()
+		return
+	end
 	if RPL.CharLen( name ) > RPL.NAME_MAX then name = string.sub( name, 1, RPL.NAME_MAX ) end
 	-- название уникально (без учёта регистра), пустое — автоназвание
 	local final, except = name, nil
@@ -1084,6 +1200,7 @@ local function OnSecond()
 	if RPL.placing > 0 then
 		RPL.placing = RPL.placing - 1
 		local left = RPL.model and ( #RPL.model.misplaced + #RPL.model.misordered ) or 0
+		if RPL.placing == 0 then moves = {} end
 		if RPL.placing == 0 and left > 0 then
 			RPL.Warn( "не всех удалось расставить:", left )
 		end
@@ -1113,23 +1230,16 @@ local function ProbeEvent( name )
 end
 --@end
 
--- События отряда приходят пачками (MEMBER_CHANGED — на любое изменение участника),
--- поэтому по событиям обновляемся не чаще раза в 0,3 с; остальное догонит секундный таймер.
-local lastEventRefresh = 0
-
 local function OnChanged()
-	pace.waiting = false -- сервер ответил: можно следующую операцию
-	local now = common.GetAbsTimeMs()
-	if now - lastEventRefresh < 300 then return end
-	lastEventRefresh = now
+	pace.waiting = false -- перенос проверяем отдельно по фактическим местам
 	RPL.Refresh()
 end
 
 local CHANGE_EVENTS = {
 	"EVENT_GROUP_APPEARED", "EVENT_GROUP_DISAPPEARED", "EVENT_GROUP_CHANGED", "EVENT_GROUP_CONVERTED",
-	"EVENT_GROUP_MEMBER_ADDED", "EVENT_GROUP_MEMBER_REMOVED", "EVENT_GROUP_LEADER_CHANGED", "EVENT_GROUP_MEMBER_CHANGED",
+	"EVENT_GROUP_MEMBER_ADDED", "EVENT_GROUP_MEMBER_REMOVED", "EVENT_GROUP_MEMBER_CHANGED",
 	"EVENT_RAID_APPEARED", "EVENT_RAID_DISAPPEARED", "EVENT_RAID_CHANGED",
-	"EVENT_RAID_MEMBER_ADDED", "EVENT_RAID_MEMBER_REMOVED", "EVENT_RAID_LEADER_CHANGED", "EVENT_RAID_MEMBER_CHANGED",
+	"EVENT_RAID_MEMBER_ADDED", "EVENT_RAID_MEMBER_REMOVED", "EVENT_RAID_MEMBER_CHANGED",
 	"EVENT_RAID_LEADER_HELPER_CHANGED", "EVENT_RAID_LOOT_MASTER_CHANGED",
 	"EVENT_GROUP_LOOT_SCHEME_CHANGED", "EVENT_GROUP_ITEM_QUALITY_CHANGED",
 	"EVENT_READY_CHECK_INFO_CHANGED",
@@ -1187,11 +1297,16 @@ local pressed = {}
 local MENU_REACTIONS = { rpl_menu_pick = true, rpl_loot_scheme = true, rpl_loot_quality = true, rpl_link_pick = true }
 
 local function Reaction( name, fn )
+	local invite = name == "rpl_invite_all" or name == "rpl_start_invite"
 	return function( params )
+		-- Обе кнопки сбора срабатывают на нажатие. После смены вкладки
+		-- отпускание может прийти уже другой кнопке под курсором.
+		if invite and params.active == false then return end
 		if not MENU_REACTIONS[ name ] then CloseMenu() end
 		local w = params.widget
 		local key = name .. ":" .. tostring( w and w:GetInstanceId() or params.sender )
 		RPL.Log( "клик", name, "sender=" .. tostring( params and params.sender ), "active=" .. tostring( params and params.active ) ) --@debug
+		if invite then return fn( params ) end
 		if params and params.active == true then
 			pressed[ key ] = true
 		elseif params and params.active == false and pressed[ key ] then
@@ -1207,7 +1322,9 @@ local function HookDnD()
 	local stop = DnD.StopDragging
 	DnD.StopDragging = function( ... )
 		if ButtonDragMoved() then dragEnd = RPL.tick end
-		return stop( ... )
+		local drag = DnD.Dragging and DnD.Widgets[ DnD.Dragging ]
+		stop( ... )
+		if drag and drag.wtMovable == V.ui.window then V.Render() end
 	end
 end
 
@@ -1222,6 +1339,7 @@ local function Start()
 	if not Store.Get( RPL.link ) then RPL.link = nil end
 	wasInGroup = RPL.link ~= nil
 	V.Init()
+	V.ConfirmLeader()
 	RPL.Show( V.ui.window, false )
 	RPL.Show( RPL.W( "SaveDialog" ), false )
 	RPL.Show( RPL.W( "SavedRow" ), false )
@@ -1235,6 +1353,9 @@ local function Start()
 	local function On( fn, ev ) common.RegisterEventHandler( fn, ev ) end
 	On( OnSecond, "EVENT_SECOND_TIMER" )
 	for _, ev in ipairs( CHANGE_EVENTS ) do On( OnChanged, ev ) end
+	-- Права на кнопках обновляем сразу, даже если только что менялся состав.
+	On( RPL.Refresh, "EVENT_GROUP_LEADER_CHANGED" )
+	On( RPL.Refresh, "EVENT_RAID_LEADER_CHANGED" )
 	On( OnReadyStarted, "EVENT_READY_CHECK_STARTED" )
 	On( OnReadyEnded, "EVENT_READY_CHECK_ENDED" )
 	On( G.OnEventProgress, "EVENT_MATCH_MAKING_EVENT_PROGRESS_ADDED" )

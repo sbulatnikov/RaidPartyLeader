@@ -5,7 +5,7 @@
 --------------------------------------------------------------------------------
 Global( "RPL", {} )
 
-RPL.VERSION = "0.11.8"
+RPL.VERSION = "0.11.9"
 RPL.tick = 0                 -- счётчик секунд (EVENT_SECOND_TIMER)
 RPL.GROUP_SIZE = 6
 RPL.UI_SCALE = 1.2          -- масштаб интерфейса; должен совпадать с RPL_SCALE генератора
@@ -29,8 +29,6 @@ RPL.L = {
 	kindNone = "Без группы",
 	kindNoneAsm = "Без группы · идёт сбор",
 	kindShort = { party = "Группа", small = "Малый", raid = "Отряд" },
-	kindIn = { party = "группе", small = "малом отряде", raid = "отряде" },
-	kindTo = { party = "группу", small = "малый отряд", raid = "отряд" },
 	autoParty = "Группа #%d",
 	autoRaid = "Отряд #%d",
 	groupTitle = "Группа %d",
@@ -39,7 +37,6 @@ RPL.L = {
 	saveRaid = "Сохранить отряд",
 	currentParty = "Текущая группа",
 	currentRaid = "Текущий отряд",
-	notSaved = "Не сохранено",
 	linkItem = "%s · %s/%s",
 	linkCurrent = " (текущее)",
 	linkUnlink = "Отвязать от сохранённого",
@@ -59,18 +56,7 @@ RPL.L = {
 	toastQuickDeleted = "Снимок удалён",
 	toastQuickRemoved = "Убрано из «Быстрого» (в «Сохранённых» осталось)",
 	toastForeignInvite = "Вы вступили в чужое формирование — сбор отменён",
-	noteOther = "Вы сейчас в «%s». Чтобы собирать это, выйдите из него или выберите это формирование скрепкой в «Текущем».",
-	noteUnknown = "Вы в группе, которая ни с чем не связана. Выберите это формирование скрепкой в «Текущем» или выйдите из группы.",
-	noteKind = "Вы в %s — его нельзя превратить в %s. Выйдите из него, чтобы собрать это.",
-	diffPrefix = "Изменено: ",
-	diffMissing = "нет %d",
-	diffAdded = "не из состава %d",
-	diffOverflow = "не помещаются: %s",
-	diffRoles = "роли",
-	diffLoot = "дележ",
-	diffQuality = "ценность",
-	nameTaken = "Такое название уже есть — выберите другое",
-	diffKind = "тип",
+	nameTaken = "Такое название уже есть",
 	inviteAll = "Пригласить всех · %d",
 	placeAll = "     Расставить · %d",
 	members = "%d участн.",
@@ -78,7 +64,6 @@ RPL.L = {
 	dlgSaveRaid = "Сохранить отряд",
 	dlgRename = "Переименовать",
 	dlgSaveQuick = "Сохранить снимок",
-	dlgHint = "Если оставить пустым — «%s»",
 	toastSaved = "Сохранено: %s",
 	toastUpdated = "Обновлено: %s",
 	toastRenamed = "Переименовано: %s",
@@ -102,7 +87,6 @@ RPL.L = {
 	toastReadyAll = "Готовы все: %s",
 	toastReadyNot = "Не готовы: %s",
 	toastReadyWait = "Не ответили: %s",
-	noteNotLeader = "Приглашать может только лидер",
 	aspectWord = "Аспект",
 	aspectNames = {
 		TANK = "Защит",

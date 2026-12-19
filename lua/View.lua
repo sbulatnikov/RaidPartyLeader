@@ -24,9 +24,11 @@ local VAR_NORMAL, VAR_SELECTED, VAR_MISPLACED, VAR_EMPTY, VAR_TARGET = 0, 1, 2, 
 function V.Init()
 	ui.window = RPL.W( "RPLWindow" )
 	ui.groupsPanel = RPL.W( "Groups" )
+	ui.groupsPanel:SetClipContent( true )
 	ui.groups = {}
 	for g = 1, 4 do
 		local gw = RPL.Child( ui.groupsPanel, "Group" .. g )
+		gw:SetClipContent( true )
 		local header = RPL.Child( gw, "GroupHeader" )
 		local grp = { w = gw, header = header, count = RPL.Child( header, "GroupCount" ), slots = {} }
 		for k = 1, RPL.GROUP_SIZE do
@@ -45,7 +47,19 @@ end
 function V.Target( f )
 	local t = {}
 	if f then
-		for _, m in ipairs( f.members or {} ) do t[ m.n ] = m end
+		-- Игра нумерует непустые группы подряд. В карточке сохраняем
+		-- исходные ячейки, а для расстановки пропускаем пустые группы.
+		local index, n = {}, 0
+		for _, m in ipairs( f.members or {} ) do index[ m.g ] = true end
+		for g = 1, RPL.KindGroups( f.kind ) do
+			if index[ g ] then
+				n = n + 1
+				index[ g ] = n
+			end
+		end
+		for _, m in ipairs( f.members or {} ) do
+			t[ m.n ] = { n = m.n, g = index[ m.g ] or m.g, s = m.s }
+		end
 	end
 	return t
 end
@@ -70,15 +84,15 @@ function V.BuildCurrent( st )
 	local ng = RPL.KindGroups( st.kind )
 	if f then ng = math.max( ng, RPL.KindGroups( f.kind ) ) end
 	local m = { st = st, f = f, target = target, ng = ng, groups = {}, misplaced = {}, misordered = {}, pending = {},
-		invitable = 0, overflow = {}, strangers = 0, badge = false }
+		invitable = 0, badge = false }
 	for g = 1, ng do m.groups[ g ] = {} end
 	for _, e in ipairs( st.list ) do
 		local t = target[ e.name ]
+		e.misordered, e.orderSwap = nil, nil
 		e.misplaced = ( t and RPL.IsRaidKind( st.kind ) and t.g ~= e.g ) and true or false
 		if e.misplaced then table.insert( m.misplaced, e ) end
 		-- «не из состава»: в связанном формировании его нет. Аддон таких не трогает, только помечает
 		e.stranger = ( f ~= nil and st.kind ~= "none" and not t and e.name ~= st.me ) and true or false
-		if e.stranger then m.strangers = m.strangers + 1 end
 		if m.groups[ e.g ] then table.insert( m.groups[ e.g ], e ) end
 	end
 	-- Недостающих из связанного формирования показываем, пока мы в нём (или собираем его):
@@ -87,7 +101,7 @@ function V.BuildCurrent( st )
 	if f and ( assembling or st.kind ~= "none" ) then
 		for _, t in ipairs( f.members or {} ) do
 			if t.n ~= st.me and not st.byName[ t.n ] then
-				local p = { name = t.n, pending = true, g = t.g, s = t.s, cls = RPL.Store.GetClass( t.n ) }
+				local p = { name = t.n, pending = true, g = target[ t.n ].g, s = t.s, cls = RPL.Store.GetClass( t.n ) }
 				table.insert( m.pending, p )
 				m.badge = true
 			end
@@ -96,16 +110,7 @@ function V.BuildCurrent( st )
 			if ( a.g or 0 ) ~= ( b.g or 0 ) then return ( a.g or 0 ) < ( b.g or 0 ) end
 			return ( a.s or 0 ) < ( b.s or 0 )
 		end )
-		-- Мест на всех может не хватить: их занимают «не из состава». Зовём по порядку мест,
-		-- последние не помещаются (m.overflow). Вне группы считаем всех: места ещё свободны.
-		local free = V.FreeSlots( st, f )
-		for i, p in ipairs( m.pending ) do
-			if st.kind ~= "none" and i > free then
-				table.insert( m.overflow, p.name )
-			else
-				m.invitable = m.invitable + 1
-			end
-		end
+		m.invitable = st.kind == "none" and #m.pending or math.min( #m.pending, V.FreeSlots( st, f ) )
 		for _, p in ipairs( m.pending ) do
 			local g = math.min( p.g or 1, ng )
 			if #m.groups[ g ] >= RPL.GROUP_SIZE then
@@ -140,7 +145,9 @@ function V.BuildCurrent( st )
 			end
 		end
 	end
-	if #m.misplaced > 0 or #m.misordered > 0 then m.badge = true end
+	local differs, lootOnly = V.Differs( f, st, target )
+	m.lineupChanged = m.badge or #m.misplaced > 0 or #m.misordered > 0 or ( differs and not lootOnly )
+	m.badge = m.lineupChanged or differs
 	return m
 end
 
@@ -159,76 +166,29 @@ function V.BuildDetail( f, st )
 	for g = 1, ng do m.groups[ g ] = {} end
 	for _, t in ipairs( f.members or {} ) do
 		local g = math.max( 1, math.min( t.g or 1, ng ) )
-		if #m.groups[ g ] < RPL.GROUP_SIZE then
-			table.insert( m.groups[ g ], { name = t.n, s = t.s, saved = true,
-				leader = ( f.leader == t.n ), assist = assist[ t.n ], loot = ( f.loot == t.n ) } )
+		local k = t.s
+		if k and k >= 1 and k <= RPL.GROUP_SIZE then
+			m.groups[ g ][ k ] = { name = t.n, s = k, saved = true,
+				leader = ( f.leader == t.n ), assist = assist[ t.n ], loot = ( f.loot == t.n ) }
 		end
 		if t.n ~= st.me and not st.byName[ t.n ] then m.missing = m.missing + 1 end
 	end
 	-- сколько реально позовёт «Пригласить всех» (вне группы места ещё свободны)
 	m.invitable = st.kind == "none" and m.missing or math.min( m.missing, V.FreeSlots( st, f ) )
-	for g = 1, ng do
-		table.sort( m.groups[ g ], function( a, b ) return ( a.s or 0 ) < ( b.s or 0 ) end )
-	end
 	return m
 end
 
--- Что именно отличается от сохранённого: nil, если совпадает
-function V.DiffSummary( f, st )
-	if not f then return nil end
-	local raidKind = RPL.IsRaidKind( st.kind )
-	local saved = {}
-	local missing, moved = 0, 0
-	for _, t in ipairs( f.members or {} ) do
-		saved[ t.n ] = t
-		local e = st.byName[ t.n ]
-		if not e then missing = missing + 1
-		elseif raidKind and e.g ~= t.g then moved = moved + 1 end
-	end
-	local added = 0
-	for _, e in ipairs( st.list ) do
-		if not saved[ e.name ] and not e.foreign then added = added + 1 end
-	end
-	local roles = false
-	if raidKind then
-		local assist = RPL.Set( f.assist )
-		for _, e in ipairs( st.list ) do
-			if ( e.assist and true or false ) ~= ( assist[ e.name ] and true or false )
-				or ( e.loot and true or false ) ~= ( f.loot == e.name ) then
-				roles = true
-				break
-			end
-		end
-	end
-	local parts = {}
-	if f.kind ~= st.kind and st.kind ~= "none" then parts[ #parts + 1 ] = RPL.L.diffKind end
-	if missing > 0 then parts[ #parts + 1 ] = RPL.F( RPL.L.diffMissing, missing ) end
-	if added > 0 then parts[ #parts + 1 ] = RPL.F( RPL.L.diffAdded, added ) end
-	if roles then parts[ #parts + 1 ] = RPL.L.diffRoles end
-	if st.kind ~= "none" and f.lootScheme and st.lootScheme and f.lootScheme ~= st.lootScheme then
-		parts[ #parts + 1 ] = RPL.L.diffLoot
-	end
-	if st.kind ~= "none" and f.lootQuality and st.lootQuality and f.lootQuality ~= st.lootQuality then
-		parts[ #parts + 1 ] = RPL.L.diffQuality
-	end
-	-- перестановки текстом не пишем: для них есть флажки и «Расставить»
-	if #parts == 0 then
-		if moved > 0 then return "" end -- отличается только местами
-		return nil
-	end
-	return RPL.L.diffPrefix .. table.concat( parts, " · " )
-end
-
 -- Отличается ли текущий состав от сохранённого (состав, группы, роли, тип)
-function V.Differs( f, st )
+function V.Differs( f, st, target )
 	if not f then return false end
 	if f.kind ~= st.kind then return true end
 	local raidKind = RPL.IsRaidKind( st.kind )
+	target = target or V.Target( f )
 	local count = 0
 	for _, t in ipairs( f.members or {} ) do
 		local e = st.byName[ t.n ]
 		if not e then return true end
-		if raidKind and e.g ~= t.g then return true end
+		if raidKind and e.g ~= target[ t.n ].g then return true end
 		count = count + 1
 	end
 	if count ~= ( st.ownCount or #st.list ) then return true end
@@ -239,6 +199,10 @@ function V.Differs( f, st )
 			if ( e.loot and true or false ) ~= ( f.loot == e.name ) then return true end
 		end
 	end
+	-- Только настройки добычи меняют индикатор. Их можно править в карточке
+	-- отдельно, без перезаписи состава и пустых ячеек.
+	if f.lootScheme and st.lootScheme and f.lootScheme ~= st.lootScheme then return true, true end
+	if f.lootQuality and st.lootQuality and f.lootQuality ~= st.lootQuality then return true, true end
 	return false
 end
 
@@ -271,13 +235,13 @@ local function HideRight( slot, except )
 	for _, n in ipairs( RIGHT_BUTTONS ) do RPL.Show( slot[ n ], n == except ) end
 end
 
-local function RenderEmptySlot( slot, moveTarget )
+local function RenderEmptySlot( slot, moveTarget, editable )
 	RPL.SetVariant( slot.SlotButton, moveTarget and VAR_TARGET or VAR_EMPTY )
 	for _, n in ipairs( { "ClassIcon", "LeaderBadge", "AssistBadge", "LootBadge", "FactionBadge", "AspectIcon", "StatusIcon" } ) do
 		RPL.Show( slot[ n ], false )
 	end
 	RPL.SetText( slot.NameText, "" )
-	HideRight( slot, nil )
+	HideRight( slot, editable and "RetryButton" or nil )
 end
 
 local function RenderBadges( slot, e )
@@ -330,7 +294,7 @@ local function RenderCurrentSlot( slot, e, ctx )
 	HideRight( slot, right )
 end
 
-local function RenderDetailSlot( slot, e )
+local function RenderDetailSlot( slot, e, editable )
 	RPL.SetVariant( slot.SlotButton, VAR_NORMAL )
 	RPL.SetText( slot.NameText, e.name )
 	RPL.Show( slot.ClassIcon, false )
@@ -338,7 +302,7 @@ local function RenderDetailSlot( slot, e )
 	RPL.Show( slot.StatusIcon, false )
 	RPL.Show( slot.FactionBadge, false )
 	RenderBadges( slot, e )
-	HideRight( slot, nil )
+	HideRight( slot, editable and "KickButton" or nil )
 end
 
 local function RenderGroups( m, mode, ctx )
@@ -349,8 +313,9 @@ local function RenderGroups( m, mode, ctx )
 		if visible then
 			local list = m.groups[ g ]
 			local live = 0
-			for _, e in ipairs( list ) do
-				if e.live or e.saved then live = live + 1 end
+			for k = 1, RPL.GROUP_SIZE do
+				local e = list[ k ]
+				if e and ( e.live or e.saved ) then live = live + 1 end
 			end
 			RPL.SetLabel( grp.header, RPL.F( RPL.L.groupTitle, g ) )
 			RPL.SetText( grp.count, RPL.F( "%d/%d", live, RPL.GROUP_SIZE ) )
@@ -360,11 +325,11 @@ local function RenderGroups( m, mode, ctx )
 				if not e then
 					local moveTarget = mode == "current" and ctx.sel and ctx.st.canManage
 						and RPL.Game.CanMoveTo( ctx.st, ctx.sel, g )
-					RenderEmptySlot( slot, moveTarget )
+					RenderEmptySlot( slot, moveTarget, ctx.editable )
 				elseif mode == "current" then
 					RenderCurrentSlot( slot, e, ctx )
 				else
-					RenderDetailSlot( slot, e )
+					RenderDetailSlot( slot, e, ctx.editable )
 				end
 			end
 		end
@@ -419,15 +384,6 @@ local function SetPosX( w, x )
 	w:SetPlacementPlain( p )
 end
 
-local posY = {}
-local function SetPosY( w, y )
-	if not w or posY[ w ] == y then return end
-	posY[ w ] = y
-	local p = w:GetPlacementPlain()
-	p.posY = y
-	w:SetPlacementPlain( p )
-end
-
 local function RenderModeChip( st )
 	local kind = st.kind
 	local cap = RPL.KindGroups( kind ) * RPL.GROUP_SIZE
@@ -436,6 +392,14 @@ local function RenderModeChip( st )
 	else
 		RPL.SetText( RPL.W( "ModeText" ), RPL.F( RPL.L.modeChip, RPL.KindLabel( kind ), #st.list, cap ) )
 	end
+end
+
+local function InviteLabel( st, f, count )
+	if f and RPL.IsRaidKind( f.kind ) then
+		if st.kind == "none" then return "Начать сбор" end
+		if st.kind == "party" and #st.list >= 2 then return "Создать отряд" end
+	end
+	return RPL.F( RPL.L.inviteAll, count )
 end
 
 local function RenderCurrent()
@@ -453,25 +417,15 @@ local function RenderCurrent()
 	-- связь: сохранённое, снимок из «Быстрого» (не сохранено) или ничего (неизвестный состав)
 	local quick = ( RPL.link == RPL.Store.QUICK )
 	local saved = f ~= nil and not quick
-	local summary = f and V.DiffSummary( f, st )
-	-- перестановки (другая группа или другой порядок в группе) — тоже изменение: можно «Обновить»
-	local differs = summary ~= nil or #m.misplaced > 0 or #m.misordered > 0
 	RPL.Show( RPL.W( "LinkIcon" ), f ~= nil )
 	local title = ( saved and f.name ) or ( quick and RPL.F( RPL.L.linkQuick, f.name ) )
 		or ( raidKind and RPL.L.currentRaid or RPL.L.currentParty )
 	RPL.SetText( RPL.W( "LinkTitle" ), title )
-	local stateText = f and ( summary or "" ) or RPL.L.notSaved
-	-- кому не хватило места из-за «не из состава» — последние по местам
-	if #m.overflow > 0 then
-		local o = RPL.F( RPL.L.diffOverflow, table.concat( m.overflow, ", " ) )
-		stateText = ( stateText ~= "" ) and ( stateText .. " · " .. o ) or o
-	end
-	RPL.SetText( RPL.W( "LinkState" ), stateText )
-	-- нет второй строки — название по центру панели, без пустоты под ним
-	SetPosY( RPL.W( "LinkTitle" ), RPL.Px( stateText == "" and 14 or 6 ) )
-	local canUpdate = saved and differs and st.kind ~= "none"
+	local arranging = ( RPL.placing > 0 or ( RPL.asm and RPL.asm.active and #m.pending == 0 ) )
+		and ( #m.misplaced > 0 or #m.misordered > 0 )
+	local canUpdate = saved and m.lineupChanged and st.kind ~= "none" and not arranging
 	local canSave = not saved
-	-- текст занимает всё место до видимых кнопок справа
+	-- Только название ограничено кнопками верхней строки.
 	local P = RPL.Px
 	local reserve = canUpdate and ( P( 175 ) + P( 90 ) + P( 8 ) ) or ( canSave and ( P( 7 ) + P( 140 ) + P( 8 ) ) ) or P( 7 )
 	-- выбор сохранённого вручную (вступил в чужой отряд, собрал руками) — левее кнопок
@@ -483,7 +437,6 @@ local function RenderCurrent()
 		reserve = reserve + P( 32 ) + P( 8 )
 	end
 	SetHighX( RPL.W( "LinkTitle" ), reserve )
-	SetHighX( RPL.W( "LinkState" ), reserve )
 	RPL.Show( RPL.W( "UpdateButton" ), canUpdate )
 	RPL.Show( RPL.W( "SaveAsNewButton" ), canUpdate )
 	local save = RPL.W( "SaveButton" )
@@ -492,16 +445,10 @@ local function RenderCurrent()
 	RPL.Enable( save, st.kind ~= "none" )
 	RPL.Show( RPL.W( "InfoText" ), false )
 
-	-- действия: «Пригласить всех» — пока кого-то не хватает. Вне группы позовёт первого
-	-- по местам, в группе для отряда — сначала превратит её, остальных позовёт сам.
-	-- Число — сколько реально позовёт: на чужие места не рассчитываем.
 	local inviteAll = RPL.W( "InviteAllButton" )
 	local showInviteAll = f ~= nil and #m.pending > 0
 	RPL.Show( inviteAll, showInviteAll )
-	-- отряд вне группы собирается с одного приглашения
-	local willInvite = m.invitable
-	if st.kind == "none" and f and RPL.IsRaidKind( f.kind ) then willInvite = math.min( 1, willInvite ) end
-	RPL.SetLabel( inviteAll, RPL.F( RPL.L.inviteAll, willInvite ) )
+	RPL.SetLabel( inviteAll, InviteLabel( st, f, m.invitable ) )
 	RPL.Enable( inviteAll, m.invitable > 0 and st.canInvite and not RPL.KindBlocked( st.kind, f and f.kind ) )
 	local placeAll = RPL.W( "PlaceAllButton" )
 	-- «Расставить» встаёт к левому краю, когда «Пригласить всех» скрыта
@@ -519,7 +466,7 @@ local function RenderCurrent()
 		RPL.Show( RPL.W( n ), inRaid )
 	end
 	-- лидеру помощник не нужен: у него и так все права.
-	-- «Лидер — ответственный за добычу» = снять ответственного: тогда добычу распределяет лидер.
+	-- «Передать лидерство ответственный за добычу» = снять ответственного: тогда добычу распределяет лидер.
 	local otherLoot = false
 	for _, e in ipairs( st.list ) do
 		if e.loot and not e.leader then otherLoot = true end
@@ -609,22 +556,15 @@ function V.DetailF()
 	return RPL.Store.Get( RPL.detailId ), RPL.detailId
 end
 
--- Можно ли сейчас собирать f с этого экрана. Нет — текст причины.
--- Вне группы — можно. В группе — только если «Текущее» уже связано именно с ним
--- (иначе это чужой или другой состав: выбрать скрепкой или выйти).
+-- Можно ли сейчас собирать f с этого экрана.
+-- В несвязанном составе лидер может явно запустить «Быстрое».
+-- Само открытие вкладки связь не меняет. У другого сохранённого остаётся скрепка.
 function V.CanAssemble( st, f, key )
 	if st.kind == "none" then return true end
-	if RPL.link ~= key then
-		local cur = RPL.Store.Get( RPL.link )
-		if cur and RPL.link ~= RPL.Store.QUICK then return false, RPL.F( RPL.L.noteOther, cur.name ) end
-		if cur then return false, RPL.F( RPL.L.noteOther, RPL.F( RPL.L.linkQuick, cur.name ) ) end
-		return false, RPL.L.noteUnknown
-	end
-	if RPL.KindBlocked( st.kind, f.kind ) then
-		return false, RPL.F( RPL.L.noteKind, RPL.L.kindIn[ st.kind ] or "", RPL.L.kindTo[ f.kind ] or "" )
-	end
-	if not st.canInvite then return false, RPL.L.noteNotLeader end
-	return true
+	local quick = not RPL.link and key == RPL.Store.QuickKey()
+	if quick and not st.isLeader then return false end
+	if RPL.link ~= key and not quick then return false end
+	return st.canInvite and not RPL.KindBlocked( st.kind, f.kind )
 end
 
 local function RenderDetail()
@@ -663,12 +603,10 @@ local function RenderDetail()
 	RPL.Show( RPL.W( "DetailKindRaid" ), f.kind == "raid" )
 	RPL.Show( RPL.W( "DetailKindSmall" ), f.kind == "small" )
 	local start = RPL.W( "StartInviteButton" )
-	RPL.SetLabel( start, RPL.F( RPL.L.inviteAll, m.invitable ) )
-	local ok, why = V.CanAssemble( st, f, key )
-	RPL.Enable( start, ok and m.invitable > 0 )
-	RPL.SetText( RPL.W( "InviteNote" ), why or "" )
+	RPL.SetLabel( start, InviteLabel( st, f, m.invitable ) )
+	RPL.Enable( start, m.invitable > 0 and V.CanAssemble( st, f, key ) )
 	RPL.Show( ui.groupsPanel, true )
-	RenderGroups( m, "detail", {} )
+	RenderGroups( m, "detail", { editable = not quick } )
 end
 
 -- Индикатор на кнопке RPL:
@@ -678,12 +616,13 @@ end
 --   нет            — не в группе и сбор не идёт.
 function V.RenderBadge( st, m )
 	local state = nil
-	if RPL.asm and RPL.asm.active then
+	-- Пока связь пережидает разрыв между группой и отрядом, не гасим точку.
+	if ( RPL.asm and RPL.asm.active ) or ( st.kind == "none" and m.f ) then
 		state = "WARN"
 	elseif st.kind ~= "none" then
 		if not m.f then
 			state = "BAD"
-		elseif m.badge or V.DiffSummary( m.f, st ) ~= nil then
+		elseif m.badge then
 			state = "WARN"
 		else
 			state = "OK"
@@ -697,6 +636,14 @@ end
 -- Группы растягиваются на всю ширину (в прототипе grid repeat(cols, 1fr)), поэтому
 -- в узком окне группа шире 206 и правые края групп совпадают с кнопками над ними.
 local currentCols = nil
+function V.ConfirmLeader( name )
+	local status = RPL.W( "ConfirmStatus" )
+	RPL.Show( RPL.W( "TitleText" ), not name )
+	RPL.Show( RPL.W( "ModeChip" ), not name )
+	RPL.SetText( status, name and ( "Передать лидерство " .. name .. "? Нажмите ещё раз." ) or "" )
+	RPL.Show( status, name ~= nil )
+end
+
 local function SetWindowWidth( cols )
 	if cols == currentCols then return end
 	currentCols = cols
@@ -706,10 +653,16 @@ local function SetWindowWidth( cols )
 	local w = math.max( P( cols > 1 and 540 or 470 ), 2 * P( 14 ) + P( ( cols - 1 ) * 214 ) + P( 206 ) )
 	local p = ui.window:GetPlacementPlain()
 	p.sizeX = w
+	local screen = common.GetPosConverterParams()
+	p.posX = math.max( 0, math.min( p.posX, math.floor( screen.fullVirtualSizeX - w ) ) )
 	ui.window:SetPlacementPlain( p )
+	local status = RPL.W( "ConfirmStatus" )
+	local sp = status:GetPlacementPlain()
+	sp.posX, sp.sizeX = P( 30 ), w - P( 74 )
+	status:SetPlacementPlain( sp )
 	local gap = P( 8 )
 	local gw = math.floor( ( w - 2 * P( 14 ) - ( cols - 1 ) * gap ) / cols )
-	for g = 1, 4 do
+	for g = 1, cols do
 		local gp = ui.groups[ g ].w:GetPlacementPlain()
 		gp.posX = ( g - 1 ) * ( gw + gap )
 		gp.sizeX = gw
@@ -732,6 +685,9 @@ function V.Render()
 		local f = V.DetailF()
 		cols = f and RPL.KindGroups( f.kind ) or 1
 	end
+	-- LibDnD до завершения перетаскивания возвращает размер на момент захвата.
+	local drag = DnD.Dragging and DnD.Widgets[ DnD.Dragging ]
+	if cols ~= currentCols and drag and drag.wtMovable == ui.window then return end
 	SetWindowWidth( cols )
 	RPL.Show( RPL.W( "TabCurrentLine" ), tab == "current" )
 	RPL.Show( RPL.W( "TabSavedLine" ), tab == "saved" or tab == "detail" )

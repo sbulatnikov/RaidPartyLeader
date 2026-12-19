@@ -14,7 +14,6 @@
 	</Placement>
 	<Children>
 		<Item href="EmptyTitle.(WidgetTextView).xdb" />
-		<Item href="EmptyText.(WidgetTextView).xdb" />
 		<Item href="OpenSavedButton.(WidgetButton).xdb" />
 	</Children>
 	<Visible>false</Visible>

@@ -57,7 +57,7 @@ STYLES = {
  'rpl': ('rpl', 'rplHover', 'rplPressed', 'rplDisabled', '0xffffffff'),
  'plain': ('ghost', None, 'ghost', 'ghost', '0xffdcd4e2'),
 }
-def button(name, p, label, reaction, style='secondary', children=(), visible=None, font=FONT, size=13, alignx='center', variants=None, prio=None, reaction_right=None):
+def button(name, p, label, reaction, style='secondary', children=(), visible=None, font=FONT, size=13, alignx='center', variants=None, prio=None, reaction_right=None, on_up=True):
     n, hv, pr, ds, col = STYLES[style]
     wtext(f'Texts/{name}.txt', label)
     wtext(f'Texts/{name}.Format.txt', html('<r name="button_label"/>', font=font, size=size, color=col, alignx=alignx))
@@ -71,7 +71,7 @@ def button(name, p, label, reaction, style='secondary', children=(), visible=Non
                 + f'\t\t\t<StateDisabled>\n\t\t\t\t<LayerMain href="{lay(dl)}" />\n\t\t\t\t<FormatFileRef href="../Texts/{name}.Disabled.txt" />\n\t\t\t</StateDisabled>\n'
                 + f'\t\t\t<Reaction>{reaction}</Reaction>\n'
                 + (f'\t\t\t<ReactionRightClick>{reaction_right}</ReactionRightClick>\n' if reaction_right else '')
-                + '\t\t\t<ReactionOnUp>true</ReactionOnUp>\n\t\t</Item>\n')
+                + f'\t\t\t<ReactionOnUp>{str(on_up).lower()}</ReactionOnUp>\n\t\t</Item>\n')
     vs = variants or [(n, hv, pr, ds)]  # hv may be None: no hover highlight
     body = (placement(p) + (f'\t<Priority>{prio}</Priority>\n' if prio is not None else '') + '\t<IgnoreDblClick>true</IgnoreDblClick>\n\t<TextTag>button_label</TextTag>\n\t<Variants>\n'
             + ''.join(item(*v) for v in vs) + '\t</Variants>\n\t<TextStyle>\n\t\t<Align>ALIGNY_MIDDLE</Align>\n\t</TextStyle>\n' + kids(children) + tail(visible))

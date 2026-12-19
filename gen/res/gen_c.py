@@ -1,8 +1,7 @@
 CURRENT = panel('CurrentView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), pick=True, children=[
   panel('LinkBar', (14, 12, None, 46, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 14}), back=lay('panel'), children=[
     iconp('LinkIcon', (12, 15, 16, 16), 'IconLink'),
-    value('LinkTitle', (36, 6, None, 18, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 275}), size=13),
-    value('LinkState', (36, 24, None, 16, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 275}), size=12, color=DIM),
+    value('LinkTitle', (36, 14, None, 18, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 275}), size=13),
     button('LinkPickButton', (None, 8, 32, 30, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 155}), '', 'rpl_link_pick', style='secondary', visible=False, children=[iconp('LinkPickIcon', (8, 7, 16, 16), 'IconLink')]),
     button('UpdateButton', (None, 8, 90, 30, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 175}), 'Обновить', 'rpl_update', style='accent', visible=False),
     button('SaveAsNewButton', (None, 8, 160, 30, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 7}), 'Сохранить как новый', 'rpl_save_copy', style='secondary', visible=False),
@@ -10,7 +9,7 @@ CURRENT = panel('CurrentView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'h
   ]),
   value('InfoText', (14, 68, 400, 20), font=FONT_TITLE, size=14),
   panel('ActionsBar', (14, 354, None, 32, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 14}), pick=True, children=[
-    button('InviteAllButton', (0, 0, 164, 32), 'Пригласить всех · 0', 'rpl_invite_all', style='accent'),
+    button('InviteAllButton', (0, 0, 164, 32), 'Пригласить всех · 0', 'rpl_invite_all', style='accent', on_up=False),
     button('PlaceAllButton', (172, 0, 136, 32), '     Расставить · 0', 'rpl_place_all', style='pink', children=[iconp('PlaceAllIcon', (14, 10, 12, 12), 'IconFlag')], visible=False),
     button('LeaderButton', (None, 0, 32, 32, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 120}), '', 'rpl_leader', style='secondary', visible=False, children=[iconp('LeaderIcon', (8, 8, 16, 16), 'IconCrown')]),
     button('ReadyButton', (None, 0, 32, 32, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 160}), '', 'rpl_ready', style='secondary', visible=False, children=[iconp('ReadyIcon', (8, 8, 16, 16), 'IconReady')]),
@@ -25,9 +24,8 @@ CURRENT = panel('CurrentView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'h
   ]),
 ])
 EMPTY = panel('EmptyView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), visible=False, pick=True, children=[
-  text('EmptyTitle', (18, 26, 440, 20), 'Вы не в группе и не в отряде', font=FONT_TITLE, size=14),
-  text('EmptyText', (18, 52, 440, 40), wrap=True, inner= 'Собрать: «Сохранённые» → формирование → «Пригласить всех». Или Shift+ПКМ по кнопке RPL — собрать то, что лежит в «Быстром».', size=12, color=MUTED, aligny='top'),
-  button('OpenSavedButton', (18, 100, 190, 32), 'Открыть сохранённые', 'rpl_tab_saved', style='secondary'),
+  text('EmptyTitle', (18, 26, 440, 20), 'Нет группы или отряда', font=FONT_TITLE, size=14),
+  button('OpenSavedButton', (18, 58, 190, 32), 'Открыть сохранённые', 'rpl_tab_saved', style='secondary'),
 ])
 def chips(prefix, p):
     out = []
@@ -44,7 +42,7 @@ SAVED_ROW = panel('SavedRow', (0, 0, 442, 48), back=lay('panel'), visible=False,
 ])
 SAVED_LIST = put('SavedList', 'WidgetScrollableContainer', placement((14, 10, 442, 432)) + '\t<widgetsArrangement>WIDGETS_ARRANGEMENT_T2B</widgetsArrangement>\n\t<elementsInterval>6</elementsInterval>\n')
 SAVED = panel('SavedView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), visible=False, pick=True, children=[SAVED_LIST, SAVED_ROW,
-  text('NoSavedText', (18, 26, 440, 40), wrap=True, inner= 'Пока ничего не сохранено. Соберите группу или отряд и нажмите «Сохранить».', size=12, color=MUTED, aligny='top', visible=False)])
+  text('NoSavedText', (18, 26, 440, 40), wrap=True, inner= 'Нет сохранённых составов', size=12, color=MUTED, aligny='top', visible=False)])
 DETAIL = panel('DetailView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), visible=False, pick=True, children=[
   button('BackButton', (14, 21, 28, 28), '', 'rpl_tab_saved', style='secondary', children=[iconp('BackIcon', (7, 7, 14, 14), 'IconBack')]),
   value('DetailTitle', (52, 12, None, 24, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 90}), font=FONT_TITLE, size=15),
@@ -52,12 +50,10 @@ DETAIL = panel('DetailView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx'
 ] + chips('DetailKind', (None, 24, 64, 22, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 14})) + [
   button('QuickSaveButton', (None, 20, 100, 30, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 122}), 'Сохранить', 'rpl_quick_save', style='accent', visible=False),
   button('QuickDeleteButton', (None, 21, 28, 28, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 86}), '', 'rpl_quick_delete', style='ghost', visible=False, children=[iconp('QuickDeleteIcon', (6, 6, 16, 16), 'IconDelete')]),
-  button('StartInviteButton', (14, 354, 200, 32), 'Пригласить всех · 0', 'rpl_start_invite', style='accent'),
-  value('InviteNote', (224, 354, None, 32, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 14}), wrap=True, size=12, color=MUTED),
+  button('StartInviteButton', (14, 354, 200, 32), 'Пригласить всех · 0', 'rpl_start_invite', style='accent', on_up=False),
 ])
 QUICK_EMPTY = panel('QuickEmptyView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), visible=False, pick=True, children=[
-  text('QuickEmptyTitle', (18, 26, 440, 20), 'В «Быстром» пока пусто', font=FONT_TITLE, size=14),
-  text('QuickEmptyText', (18, 52, 440, 60), wrap=True, inner= 'ПКМ по кнопке RPL запомнит текущий состав для быстрого сбора. Если вы в сохранённом формировании — сюда ляжет оно само. Shift+ПКМ по RPL собирает то, что здесь лежит.', size=12, color=MUTED, aligny='top'),
+  text('QuickEmptyTitle', (18, 26, 440, 20), 'Нет быстрого состава', font=FONT_TITLE, size=14),
 ])
 # строка дележа: общая для «Текущего» и карточки сохранённого (лежит прямо в окне)
 LOOTBAR = panel('LootBar', (14, 146, None, 30, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 14}), pick=True, visible=False, children=[
@@ -77,7 +73,7 @@ WINDOW = panel('RPLWindow', (300, 60, 876, 534), back=lay('window'), visible=Fal
 DIALOG = panel('SaveDialog', (0, 0, None, None, {'ax': 'WIDGET_ALIGN_BOTH', 'ay': 'WIDGET_ALIGN_BOTH'}), back=lay('dim'), visible=False, prio=900, children=[
   panel('DialogPanel', (0, 0, 380, 190, {'ax': 'WIDGET_ALIGN_CENTER', 'ay': 'WIDGET_ALIGN_CENTER'}), back=lay('dialog'), children=[
     value('DialogTitle', (18, 14, 344, 22), font=FONT_TITLE, size=15),
-    text('NameLabel', (18, 44, 344, 16), 'Название', size=12, color='0xffc9c1cf'),
+    value('NameLabel', (18, 44, 344, 16), size=12, color='0xffc9c1cf'),
     editline('NameEdit', (18, 62, 344, 34), lay('field'), max_len=40),
     value('DialogHint', (18, 100, 344, 32), wrap=True, size=11, color=MUTED, aligny='top'),
     button('CancelButton', (154, 142, 100, 32), 'Отмена', 'rpl_dialog_cancel', style='secondary'),

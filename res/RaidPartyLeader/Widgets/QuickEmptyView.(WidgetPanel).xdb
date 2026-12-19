@@ -14,7 +14,6 @@
 	</Placement>
 	<Children>
 		<Item href="QuickEmptyTitle.(WidgetTextView).xdb" />
-		<Item href="QuickEmptyText.(WidgetTextView).xdb" />
 	</Children>
 	<Visible>false</Visible>
 	<PickChildrenOnly>true</PickChildrenOnly>
