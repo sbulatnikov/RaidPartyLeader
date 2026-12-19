@@ -24,7 +24,10 @@ CONFIG.RaidPartyLeader = { version = 1, nextId = 4, classes = {}, autoRetry = tr
 	F( 3, "Пати", "party", { { ME, "Ксаэль", "Сельвия", "Тиаль", "Ферония", "Дорн" } }, {}, nil, "FREE_FOR_ALL", "COMMON" ),
 } }
 
-for _, f in ipairs( { "LibDnD", "Util", "Storage", "Game", "View", "Main" } ) do dofile( L .. f .. ".lua" ) end
+local function LoadAddon()
+	for _, f in ipairs( { "LibDnD", "Util", "Storage", "Game", "View", "Main" } ) do dofile( L .. f .. ".lua" ) end
+end
+LoadAddon()
 
 local fails = 0
 local function check( cond, what )
@@ -406,6 +409,79 @@ check( #INVITES == 25, "ручной вызов сразу отправляет 
 react( "rpl_retry", "RetryButton", { widget = retry } )
 react( "rpl_retry", "RetryButton", { widget = retry } )
 check( #INVITES == 27 and INVITES[ 26 ].to == "Ксаэль" and INVITES[ 27 ].to == "Ксаэль", "два отдельных нажатия без паузы сразу отправляют два приглашения" )
+
+-- Быстрый отряд сохранил участник, лидерство получил после выхода игроков.
+LEAVE() second( 3 )
+SET( "raid", { { ME, "Тарвин", "Ульма", "Дорн" } }, "Дорн" ) second()
+rmb( false )
+local badge = FIND( "RPLBadge" )
+SET( "raid", { { ME, "Тарвин" } }, "Тарвин" ) second()
+check( RPL.link == Store.QUICK and badge.visible, "уход участников сам по себе не сбрасывает связь" )
+LEAVE() second()
+check( badge.visible, "при кратком разрыве индикатор остаётся до сброса связи" )
+second( 3 )
+check( not badge.visible and not RPL.link and Store.QuickIsSnap(), "после выхода остаётся снимок без связи" )
+SET( "raid", { { ME, "Тарвин" } }, "Тарвин" ) second()
+react( "rpl_tab_quick" )
+INVITES = {}
+rmb( true )
+check( #INVITES == 0 and not FIND( "StartInviteButton" ).enabled, "без прав быстрый сбор не запускается" )
+STATE.leader = ME
+rmb( true )
+check( #INVITES == 2 and INVITES[ 1 ].to == "Ульма" and INVITES[ 2 ].to == "Дорн", "Shift+ПКМ сразу после передачи прав вызывает недостающих" )
+check( RPL.link == Store.QUICK and Store.GetLink() == Store.QUICK and badge.visible and badge.tex == "tex:DOT_WARN", "быстрый сбор вернул связь и жёлтый индикатор" )
+second( 4 )
+check( #INVITES == 2, "после восстановления нет автодозова" )
+LEAVE() second( 3 )
+SET( "raid", { { ME, "Тарвин" } } ) second()
+react( "rpl_tab_quick" )
+INVITES = {}
+check( FIND( "StartInviteButton" ).enabled and TEXT( "InviteNote" ) == "" and not RPL.link, "лидер может выбрать быстрое без скрепки: " .. TEXT( "InviteNote" ) )
+react( "rpl_start_invite", "StartInviteButton" )
+check( #INVITES == 2 and RPL.link == Store.QUICK, "кнопка быстрого сбора восстанавливает связь" )
+
+RPL.link = 4 Store.SetLink( 4 ) RPL.asm = nil
+Store.SetQuickRef( 1 )
+react( "rpl_tab_quick" )
+check( not FIND( "StartInviteButton" ).enabled and RPL.link == 4, "быстрая ссылка не заменяет другую активную связь" )
+LEAVE() second( 3 )
+SET( "small", { { ME, "Вельмира" } } ) second()
+INVITES = {}
+rmb( true )
+check( #INVITES == 0 and not RPL.link and not FIND( "StartInviteButton" ).enabled, "несовместимый тип рейда блокирует быстрый сбор" )
+SET( "raid", { { ME, "Вельмира" } } ) second()
+check( #INVITES == 0 and not RPL.link and badge.visible and badge.tex == "tex:DOT_BAD", "без нажатия связи нет, индикатор красный" )
+rmb( true )
+check( #INVITES == 22 and RPL.link == 1, "Shift+ПКМ работает и с быстрой ссылкой на сохранённый рейд" )
+
+-- Без выхода: и снимок, и корона могут опередить очередное обновление состава.
+LEAVE() second( 3 )
+SET( "raid", { { ME, "Тарвин", "Ульма", "Дорн" } }, "Дорн" )
+rmb( false )
+check( Store.QuickIsSnap() and #Store.Get( Store.QUICK ).members == 4, "ПКМ сразу при вступлении запоминает актуальный отряд" )
+SET( "raid", { { ME, "Тарвин" } }, "Тарвин" ) second()
+EVENTS.EVENT_RAID_CHANGED( {} )
+STATE.leader = ME
+EVENTS.EVENT_RAID_LEADER_CHANGED( {} )
+check( RPL.st.isLeader and RPL.st.canInvite, "событие короны не потерялось после события состава" )
+INVITES = {}
+rmb( true )
+check( #INVITES == 2 and INVITES[ 1 ].to == "Ульма" and INVITES[ 2 ].to == "Дорн", "без выхода: корона и Shift+ПКМ в одном кадре" )
+
+-- Перезапуск аддона: клиент сначала видит персонажа без группы.
+local character, global = deep( CONFIG ), deep( GCONFIG )
+dofile( ROOT .. "/test/mock.lua" )
+CONFIG, GCONFIG = character, global
+LEAVE()
+LoadAddon()
+Store = RPL.Store
+check( Store.QuickIsSnap() and RPL.link == Store.QUICK, "перезапуск прочитал снимок и связь из настроек" )
+second( 4 )
+SET( "raid", { { ME, "Тарвин" } }, "Тарвин" ) second()
+check( not RPL.link and Store.QuickIsSnap() and #INVITES == 0, "после перезахода снимок сохранён, сам никого не зовёт" )
+STATE.leader = ME
+rmb( true )
+check( RPL.link == Store.QUICK and #INVITES == 2 and INVITES[ 1 ].to == "Ульма" and INVITES[ 2 ].to == "Дорн", "после перезахода и передачи короны собирается прежний снимок" )
 
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )

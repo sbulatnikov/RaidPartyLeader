@@ -621,11 +621,13 @@ function V.DetailF()
 end
 
 -- Можно ли сейчас собирать f с этого экрана. Нет — текст причины.
--- Вне группы — можно. В группе — только если «Текущее» уже связано именно с ним
--- (иначе это чужой или другой состав: выбрать скрепкой или выйти).
+-- В несвязанном составе лидер может явно запустить «Быстрое».
+-- Само открытие вкладки связь не меняет. У другого сохранённого остаётся скрепка.
 function V.CanAssemble( st, f, key )
 	if st.kind == "none" then return true end
-	if RPL.link ~= key then
+	local quick = not RPL.link and key == RPL.Store.QuickKey()
+	if quick and not st.isLeader then return false, RPL.L.noteNotLeader end
+	if RPL.link ~= key and not quick then
 		local cur = RPL.Store.Get( RPL.link )
 		if cur and RPL.link ~= RPL.Store.QUICK then return false, RPL.F( RPL.L.noteOther, cur.name ) end
 		if cur then return false, RPL.F( RPL.L.noteOther, RPL.F( RPL.L.linkQuick, cur.name ) ) end
@@ -692,7 +694,8 @@ end
 --   нет            — не в группе и сбор не идёт.
 function V.RenderBadge( st, m )
 	local state = nil
-	if RPL.asm and RPL.asm.active then
+	-- Пока связь пережидает разрыв между группой и отрядом, не гасим точку.
+	if ( RPL.asm and RPL.asm.active ) or ( st.kind == "none" and m.f ) then
 		state = "WARN"
 	elseif st.kind ~= "none" then
 		if not m.f then

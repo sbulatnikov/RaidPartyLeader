@@ -835,6 +835,7 @@ end
 
 -- «Пригласить всех» на карточке сохранённого и во вкладке «Быстрое»
 local function OnStartInvite()
+	RPL.Refresh()
 	local f, key = V.DetailF()
 	local st = RPL.st
 	if not f or not st or not V.CanAssemble( st, f, key ) then return end
@@ -869,21 +870,19 @@ local function OnSnapshot()
 	RPL.Trace( RPL.F( RPL.L.toastQuickSnap, name ) )
 end
 
--- Shift+ПКМ: вне группы — собрать «Быстрое»; в своём (связанном) формировании —
--- привести его в боевую готовность; в неизвестном составе или без прав — ничего.
+-- Связанное формирование сохраняет приоритет. Если связь сбросилась,
+-- лидер по явному Shift+ПКМ заново выбирает «Быстрое».
 local function OnQuickAssemble()
 	local st = RPL.st
 	if not st then return end
-	if st.kind == "none" then
-		local key = Store.QuickKey()
-		if key then Assemble( key, true ) end
-		return
-	end
-	if not st.canInvite or not RPL.link or not Store.Get( RPL.link ) then return end
-	Assemble( RPL.link, true )
+	local key = ( st.kind ~= "none" and RPL.link ) or Store.QuickKey()
+	local f = Store.Get( key )
+	if f and V.CanAssemble( st, f, key ) then Assemble( key, true ) end
 end
 
 local function OnRmb( params )
+	-- Вступление и передача лидерства могут попасть под ограничение частоты OnChanged.
+	RPL.Refresh()
 	if RPL.Shift( params ) then OnQuickAssemble() else OnSnapshot() end
 	RPL.Refresh()
 end
@@ -1128,9 +1127,9 @@ end
 
 local CHANGE_EVENTS = {
 	"EVENT_GROUP_APPEARED", "EVENT_GROUP_DISAPPEARED", "EVENT_GROUP_CHANGED", "EVENT_GROUP_CONVERTED",
-	"EVENT_GROUP_MEMBER_ADDED", "EVENT_GROUP_MEMBER_REMOVED", "EVENT_GROUP_LEADER_CHANGED", "EVENT_GROUP_MEMBER_CHANGED",
+	"EVENT_GROUP_MEMBER_ADDED", "EVENT_GROUP_MEMBER_REMOVED", "EVENT_GROUP_MEMBER_CHANGED",
 	"EVENT_RAID_APPEARED", "EVENT_RAID_DISAPPEARED", "EVENT_RAID_CHANGED",
-	"EVENT_RAID_MEMBER_ADDED", "EVENT_RAID_MEMBER_REMOVED", "EVENT_RAID_LEADER_CHANGED", "EVENT_RAID_MEMBER_CHANGED",
+	"EVENT_RAID_MEMBER_ADDED", "EVENT_RAID_MEMBER_REMOVED", "EVENT_RAID_MEMBER_CHANGED",
 	"EVENT_RAID_LEADER_HELPER_CHANGED", "EVENT_RAID_LOOT_MASTER_CHANGED",
 	"EVENT_GROUP_LOOT_SCHEME_CHANGED", "EVENT_GROUP_ITEM_QUALITY_CHANGED",
 	"EVENT_READY_CHECK_INFO_CHANGED",
@@ -1239,6 +1238,9 @@ local function Start()
 	local function On( fn, ev ) common.RegisterEventHandler( fn, ev ) end
 	On( OnSecond, "EVENT_SECOND_TIMER" )
 	for _, ev in ipairs( CHANGE_EVENTS ) do On( OnChanged, ev ) end
+	-- Права на кнопках обновляем сразу, даже если только что менялся состав.
+	On( RPL.Refresh, "EVENT_GROUP_LEADER_CHANGED" )
+	On( RPL.Refresh, "EVENT_RAID_LEADER_CHANGED" )
 	On( OnReadyStarted, "EVENT_READY_CHECK_STARTED" )
 	On( OnReadyEnded, "EVENT_READY_CHECK_ENDED" )
 	On( G.OnEventProgress, "EVENT_MATCH_MAKING_EVENT_PROGRESS_ADDED" )
