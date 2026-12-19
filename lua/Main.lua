@@ -12,7 +12,7 @@ RPL.order = {}           -- визуальный порядок внутри г�
 RPL.asm = nil            -- сбор: { active, roles = {}, convertAt, raidSince, lootTry, rolesManual, lootManual }
 RPL.placing = 0          -- сколько секунд ещё расставлять по местам
 RPL.readyShow = false    -- показывать ли на карточках результат проверки готовности
-RPL.dialog = nil         -- { mode = "new" | "copy" | "rename", id }
+RPL.dialog = nil         -- { mode, id, g, k, oldName }
 RPL.savedDirty = true
 RPL.st = nil
 RPL.model = nil
@@ -558,7 +558,24 @@ local function SwapEntries( a, b )
 	if G.Swap( RPL.st, a, b ) then Acted() end
 end
 
+local OpenDialog
+
+-- В карточке сохранённого координаты те же, но состав берём только из записи.
+local function EditSlot( params, remove )
+	if RPL.dialog then return end
+	local _, g, k = SlotFromWidget( params.widget )
+	local f = Store.Get( RPL.detailId )
+	if not f or not g or not k then return end
+	local member = Store.MemberAt( f, g, k )
+	if remove and member then
+		OpenDialog( "removeMember", f.id, g, k, member.n )
+	elseif not remove and not member then
+		OpenDialog( "addMember", f.id, g, k )
+	end
+end
+
 local function OnSlot( params )
+	if RPL.tab == "detail" then return EditSlot( params, false ) end
 	if RPL.tab ~= "current" then return end
 	local e, g, k = SlotFromWidget( params.widget )
 	RPL.Log( "слот", "группа=" .. tostring( g ), "место=" .. tostring( k ), "игрок=" .. tostring( e and e.name ), "выбран=" .. tostring( RPL.sel ) ) --@debug
@@ -591,6 +608,8 @@ local function OnHome( params )
 end
 
 local function OnRetry( params )
+	if RPL.tab == "detail" then return EditSlot( params, false ) end
+	if RPL.tab ~= "current" then return end
 	local e = SlotFromWidget( params.widget )
 	if e and e.pending then InviteOne( e.name ) end
 	RPL.Refresh()
@@ -604,6 +623,8 @@ local function RequireLeader()
 end
 
 local function OnKick( params )
+	if RPL.tab == "detail" then return EditSlot( params, true ) end
+	if RPL.tab ~= "current" then return end
 	local e = SlotFromWidget( params.widget )
 	if e and e.live and RequireLeader() then G.Kick( RPL.st, e ) Acted() end
 	Deselect()
@@ -898,11 +919,17 @@ end
 --------------------------------------------------------------------------------
 -- Диалог сохранения / переименования
 --------------------------------------------------------------------------------
-local function OpenDialog( mode, id )
+OpenDialog = function( mode, id, g, k, oldName )
 	local st = RPL.st
-	RPL.dialog = { mode = mode, id = id }
-	local title, value
-	if mode == "rename" then
+	local title, value = nil, ""
+	local label, confirm = "Название", "Сохранить"
+	if mode == "addMember" then
+		title = RPL.F( "Группа %d · Место %d", g, k )
+		label, confirm = "Ник игрока", "Добавить"
+	elseif mode == "removeMember" then
+		title = "Убрать из состава?"
+		label, confirm = oldName, "Удалить"
+	elseif mode == "rename" then
 		local f = Store.Get( id )
 		if not f then return end
 		title = RPL.L.dlgRename
@@ -911,22 +938,25 @@ local function OpenDialog( mode, id )
 		local f = Store.Get( Store.QUICK )
 		if not f then return end
 		title = RPL.L.dlgSaveQuick
-		value = ""
 	else
 		local raidKind = RPL.IsRaidKind( st.kind )
 		title = raidKind and RPL.L.dlgSaveRaid or RPL.L.dlgSaveParty
-		value = ""
 	end
+	RPL.dialog = { mode = mode, id = id, g = g, k = k, oldName = oldName }
+	RPL.SetText( RPL.W( "NameLabel" ), label )
+	RPL.SetLabel( RPL.W( "ConfirmButton" ), confirm )
+	RPL.Show( RPL.W( "NameEditBox" ), mode ~= "removeMember" )
 	RPL.SetText( RPL.W( "DialogTitle" ), title )
 	RPL.SetText( RPL.W( "DialogHint" ), "" )
 	local edit = RPL.W( "NameEdit" )
 	edit:SetText( RPL.WS( value ) )
 	RPL.Show( RPL.W( "SaveDialog" ), true )
-	edit:SetFocus( true )
+	if mode ~= "removeMember" then edit:SetFocus( true ) end
 end
 
 local function CloseDialog()
 	RPL.dialog = nil
+	RPL.W( "NameEdit" ):SetFocus( false )
 	RPL.Show( RPL.W( "SaveDialog" ), false )
 end
 
@@ -934,6 +964,18 @@ local function OnDialogOk()
 	local d = RPL.dialog
 	if not d then return end
 	local name = RPL.Trim( RPL.S( RPL.W( "NameEdit" ):GetText() ) )
+	if d.mode == "addMember" or d.mode == "removeMember" then
+		local ok, reason = Store.EditMember( d.id, d.g, d.k, d.oldName, name )
+		if reason then
+			RPL.SetText( RPL.W( "DialogHint" ), reason )
+			RPL.W( "NameEdit" ):SetFocus( true )
+			return
+		end
+		if ok then RPL.savedDirty = true end
+		CloseDialog()
+		V.Render()
+		return
+	end
 	if RPL.CharLen( name ) > RPL.NAME_MAX then name = string.sub( name, 1, RPL.NAME_MAX ) end
 	-- название уникально (без учёта регистра), пустое — автоназвание
 	local final, except = name, nil

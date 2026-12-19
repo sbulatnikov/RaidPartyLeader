@@ -74,7 +74,7 @@ WINDOW = panel('RPLWindow', (300, 60, 876, 534), back=lay('window'), visible=Fal
 DIALOG = panel('SaveDialog', (0, 0, None, None, {'ax': 'WIDGET_ALIGN_BOTH', 'ay': 'WIDGET_ALIGN_BOTH'}), back=lay('dim'), visible=False, prio=900, children=[
   panel('DialogPanel', (0, 0, 380, 190, {'ax': 'WIDGET_ALIGN_CENTER', 'ay': 'WIDGET_ALIGN_CENTER'}), back=lay('dialog'), children=[
     value('DialogTitle', (18, 14, 344, 22), font=FONT_TITLE, size=15),
-    text('NameLabel', (18, 44, 344, 16), 'Название', size=12, color='0xffc9c1cf'),
+    value('NameLabel', (18, 44, 344, 16), size=12, color='0xffc9c1cf'),
     editline('NameEdit', (18, 62, 344, 34), lay('field'), max_len=40),
     value('DialogHint', (18, 100, 344, 32), wrap=True, size=11, color=MUTED, aligny='top'),
     button('CancelButton', (154, 142, 100, 32), 'Отмена', 'rpl_dialog_cancel', style='secondary'),

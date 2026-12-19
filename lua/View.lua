@@ -161,17 +161,15 @@ function V.BuildDetail( f, st )
 	for g = 1, ng do m.groups[ g ] = {} end
 	for _, t in ipairs( f.members or {} ) do
 		local g = math.max( 1, math.min( t.g or 1, ng ) )
-		if #m.groups[ g ] < RPL.GROUP_SIZE then
-			table.insert( m.groups[ g ], { name = t.n, s = t.s, saved = true,
-				leader = ( f.leader == t.n ), assist = assist[ t.n ], loot = ( f.loot == t.n ) } )
+		local k = t.s
+		if k and k >= 1 and k <= RPL.GROUP_SIZE then
+			m.groups[ g ][ k ] = { name = t.n, s = k, saved = true,
+				leader = ( f.leader == t.n ), assist = assist[ t.n ], loot = ( f.loot == t.n ) }
 		end
 		if t.n ~= st.me and not st.byName[ t.n ] then m.missing = m.missing + 1 end
 	end
 	-- сколько реально позовёт «Пригласить всех» (вне группы места ещё свободны)
 	m.invitable = st.kind == "none" and m.missing or math.min( m.missing, V.FreeSlots( st, f ) )
-	for g = 1, ng do
-		table.sort( m.groups[ g ], function( a, b ) return ( a.s or 0 ) < ( b.s or 0 ) end )
-	end
 	return m
 end
 
@@ -273,13 +271,13 @@ local function HideRight( slot, except )
 	for _, n in ipairs( RIGHT_BUTTONS ) do RPL.Show( slot[ n ], n == except ) end
 end
 
-local function RenderEmptySlot( slot, moveTarget )
+local function RenderEmptySlot( slot, moveTarget, editable )
 	RPL.SetVariant( slot.SlotButton, moveTarget and VAR_TARGET or VAR_EMPTY )
 	for _, n in ipairs( { "ClassIcon", "LeaderBadge", "AssistBadge", "LootBadge", "FactionBadge", "AspectIcon", "StatusIcon" } ) do
 		RPL.Show( slot[ n ], false )
 	end
 	RPL.SetText( slot.NameText, "" )
-	HideRight( slot, nil )
+	HideRight( slot, editable and "RetryButton" or nil )
 end
 
 local function RenderBadges( slot, e )
@@ -332,7 +330,7 @@ local function RenderCurrentSlot( slot, e, ctx )
 	HideRight( slot, right )
 end
 
-local function RenderDetailSlot( slot, e )
+local function RenderDetailSlot( slot, e, editable )
 	RPL.SetVariant( slot.SlotButton, VAR_NORMAL )
 	RPL.SetText( slot.NameText, e.name )
 	RPL.Show( slot.ClassIcon, false )
@@ -340,7 +338,7 @@ local function RenderDetailSlot( slot, e )
 	RPL.Show( slot.StatusIcon, false )
 	RPL.Show( slot.FactionBadge, false )
 	RenderBadges( slot, e )
-	HideRight( slot, nil )
+	HideRight( slot, editable and "KickButton" or nil )
 end
 
 local function RenderGroups( m, mode, ctx )
@@ -351,8 +349,9 @@ local function RenderGroups( m, mode, ctx )
 		if visible then
 			local list = m.groups[ g ]
 			local live = 0
-			for _, e in ipairs( list ) do
-				if e.live or e.saved then live = live + 1 end
+			for k = 1, RPL.GROUP_SIZE do
+				local e = list[ k ]
+				if e and ( e.live or e.saved ) then live = live + 1 end
 			end
 			RPL.SetLabel( grp.header, RPL.F( RPL.L.groupTitle, g ) )
 			RPL.SetText( grp.count, RPL.F( "%d/%d", live, RPL.GROUP_SIZE ) )
@@ -362,11 +361,11 @@ local function RenderGroups( m, mode, ctx )
 				if not e then
 					local moveTarget = mode == "current" and ctx.sel and ctx.st.canManage
 						and RPL.Game.CanMoveTo( ctx.st, ctx.sel, g )
-					RenderEmptySlot( slot, moveTarget )
+					RenderEmptySlot( slot, moveTarget, ctx.editable )
 				elseif mode == "current" then
 					RenderCurrentSlot( slot, e, ctx )
 				else
-					RenderDetailSlot( slot, e )
+					RenderDetailSlot( slot, e, ctx.editable )
 				end
 			end
 		end
@@ -663,7 +662,7 @@ local function RenderDetail()
 	RPL.SetLabel( start, InviteLabel( st, f, m.invitable ) )
 	RPL.Enable( start, m.invitable > 0 and V.CanAssemble( st, f, key ) )
 	RPL.Show( ui.groupsPanel, true )
-	RenderGroups( m, "detail", {} )
+	RenderGroups( m, "detail", { editable = not quick } )
 end
 
 -- Индикатор на кнопке RPL:

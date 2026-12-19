@@ -112,6 +112,43 @@ function Store.Update( id, rec )
 	return true
 end
 
+-- Места храним отдельно от порядкового номера записи в members.
+function Store.MemberAt( f, g, k )
+	for i, t in ipairs( f.members ) do
+		if t.g == g and t.s == k then return t, i end
+	end
+end
+
+function Store.EditMember( id, g, k, oldName, name )
+	local f = Store.Get( id )
+	-- Ожидаем: состав или место изменились, пока открыт диалог — не перезаписываем их.
+	if not f or id == Store.QUICK or g < 1 or g > RPL.KindGroups( f.kind )
+		or k < 1 or k > RPL.GROUP_SIZE then return false end
+	local member, i = Store.MemberAt( f, g, k )
+	if oldName then
+		if not member or member.n ~= oldName then return false end
+		table.remove( f.members, i )
+		if f.leader == oldName then f.leader = nil end
+		if f.loot == oldName then f.loot = nil end
+		for j = #( f.assist or {} ), 1, -1 do
+			if f.assist[ j ] == oldName then table.remove( f.assist, j ) end
+		end
+	else
+		if member then return false end
+		name = RPL.Trim( name )
+		if not RPL.ValidNick( name ) or string.find( name, "%s" ) then
+			return false, "Ник от 3 до 14 символов без пробелов"
+		end
+		local key = RPL.Lower( name )
+		for _, t in ipairs( f.members ) do
+			if RPL.Lower( t.n ) == key then return false, "Игрок уже в составе" end
+		end
+		table.insert( f.members, { n = name, g = g, s = k } )
+	end
+	Save()
+	return true
+end
+
 -- Дележ и ценность сохранённого формирования (правка из карточки)
 function Store.SetLoot( id, scheme, quality )
 	local f = Store.Get( id )
