@@ -39,4 +39,5 @@ open(desc_path, 'w', encoding='utf-8', newline='').write(desc)
 
 # имя аддона в игре — всегда с версией
 open(os.path.join(OUT, 'Texts', 'AddonName.txt'), 'wb').write(b'\xff\xfe' + ('%s v%s' % (NAME, VERSION)).encode('utf-16-le'))
+shutil.copyfile(os.path.join(ROOT, 'addon-manifest.json'), os.path.join(OUT, 'addon-manifest.json'))
 print('version', VERSION, '| files:', sum(len(f) for _, _, f in os.walk(OUT)))

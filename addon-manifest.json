@@ -1,0 +1,75 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Allods-Open-Addons/registry/main/schemas/1.0.0/addon-manifest.schema.json",
+  "schema": {
+    "version": "1.0.0"
+  },
+  "name": "RaidPartyLeader",
+  "status": "beta",
+  "authors": [
+    {
+      "name": "NoMercy",
+      "github": "sbulatnikov"
+    }
+  ],
+  "license": {
+    "id": "MIT",
+    "file": "LICENSE"
+  },
+  "description": {
+    "short": {
+      "ru": "Сохраняйте состав отряда и собирайте его заново с теми же местами и ролями."
+    },
+    "full": {
+      "ru": "release/description.html"
+    }
+  },
+  "tags": [
+    {
+      "ru": "группа"
+    },
+    {
+      "ru": "отряд"
+    },
+    {
+      "ru": "приглашения"
+    },
+    {
+      "ru": "готовность"
+    },
+    {
+      "ru": "роли"
+    },
+    {
+      "ru": "состав"
+    },
+    {
+      "ru": "добыча"
+    },
+    {
+      "ru": "лидерство"
+    }
+  ],
+  "assets": {
+    "images": {
+      "main": "release/registry/cover.png",
+      "icon": "release/registry/icon.png",
+      "carousel": [
+        "release/registry/slide-1.png",
+        "release/registry/slide-2.png",
+        "release/registry/slide-3.png"
+      ]
+    },
+    "docs": {
+      "readme": "README.md"
+    }
+  },
+  "release": {
+    "asset": "RaidPartyLeader.pak"
+  },
+  "changelog": {
+    "ru": "release/changes.md"
+  },
+  "configs": [
+    "RaidPartyLeader"
+  ]
+}
