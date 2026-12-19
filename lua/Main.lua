@@ -9,7 +9,7 @@ RPL.sel = nil            -- имя выбранного участника
 RPL.link = nil           -- с чем связан текущий состав: id сохранённого или Store.QUICK (снимок)
 RPL.detailId = nil
 RPL.order = {}           -- визуальный порядок внутри группы: [ник] = число
-RPL.asm = nil            -- сбор: { active, roles = {}, convertAt, raidSince, firstInvite, lootTry, rolesManual, lootManual }
+RPL.asm = nil            -- сбор: { active, roles = {}, convertAt, raidSince, lootTry, rolesManual, lootManual }
 RPL.placing = 0          -- сколько секунд ещё расставлять по местам
 RPL.readyShow = false    -- показывать ли на карточках результат проверки готовности
 RPL.dialog = nil         -- { mode = "new" | "copy" | "rename", id }
@@ -54,8 +54,7 @@ local function SyncAssembly( st, f )
 	-- группа стала отрядом: роли выдаём не сразу, а через пару секунд (RoleStep).
 	if RPL.IsRaidKind( st.kind ) and not RPL.IsRaidKind( prevKind ) then
 		asm.raidSince = RPL.tick
-		asm.showInviteHint = asm.active and left > 0
-		asm.firstInvite, asm.convertAt = nil, nil
+		asm.convertAt = nil
 	end
 	-- собрано, когда все пришли И тип совпал (группа уже стала отрядом нужного вида):
 	-- расставляем по местам; роли и дележ выставят RoleStep / LootStep
@@ -255,7 +254,6 @@ local function EnsureAsm()
 end
 
 local function InviteNow( name )
-	if RPL.asm then RPL.asm.showInviteHint = nil end
 	G.Invite( name ) -- в отряд, если он есть, иначе в группу
 	RPL.Log( "приглашение:", name ) --@debug
 end
@@ -288,8 +286,7 @@ local function InviteMissing( f )
 	if st.kind == "none" and RPL.IsRaidKind( f.kind ) then
 		if #list == 0 then return 0 end
 		firstTurn = firstTurn % #list + 1
-		RPL.asm.firstInvite = list[ firstTurn ].n
-		InviteNow( RPL.asm.firstInvite )
+		InviteNow( list[ firstTurn ].n )
 		return 1
 	end
 	if st.kind == "party" and RPL.IsRaidKind( f.kind ) and #st.list >= 2 then
@@ -325,10 +322,7 @@ local function Assemble( key, fresh )
 	local f = Store.Get( key )
 	local st = RPL.st
 	if not f or not st then return end
-	if RPL.KindBlocked( st.kind, f.kind ) then
-		RPL.Trace( RPL.F( RPL.L.noteKind, RPL.L.kindIn[ st.kind ] or "", RPL.L.kindTo[ f.kind ] or "" ) )
-		return
-	end
+	if RPL.KindBlocked( st.kind, f.kind ) then return end
 	-- Ожидаем: вне группы, а в формировании только мы сами — звать некого, сбор не начинаем
 	-- (иначе он висел бы «идёт сбор» без конца)
 	if st.kind == "none" and #Missing( st, f ) == 0 then return end
@@ -907,27 +901,24 @@ end
 local function OpenDialog( mode, id )
 	local st = RPL.st
 	RPL.dialog = { mode = mode, id = id }
-	local title, value, auto
+	local title, value
 	if mode == "rename" then
 		local f = Store.Get( id )
 		if not f then return end
 		title = RPL.L.dlgRename
 		value = f.name
-		auto = Store.AutoName( f.kind, f.id )
 	elseif mode == "quick" then
 		local f = Store.Get( Store.QUICK )
 		if not f then return end
 		title = RPL.L.dlgSaveQuick
 		value = ""
-		auto = Store.AutoName( f.kind, Store.NextId() )
 	else
 		local raidKind = RPL.IsRaidKind( st.kind )
 		title = raidKind and RPL.L.dlgSaveRaid or RPL.L.dlgSaveParty
 		value = ""
-		auto = Store.AutoName( st.kind, Store.NextId() )
 	end
 	RPL.SetText( RPL.W( "DialogTitle" ), title )
-	RPL.SetText( RPL.W( "DialogHint" ), RPL.F( RPL.L.dlgHint, auto ) )
+	RPL.SetText( RPL.W( "DialogHint" ), "" )
 	local edit = RPL.W( "NameEdit" )
 	edit:SetText( RPL.WS( value ) )
 	RPL.Show( RPL.W( "SaveDialog" ), true )

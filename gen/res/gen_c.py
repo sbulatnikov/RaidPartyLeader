@@ -25,9 +25,8 @@ CURRENT = panel('CurrentView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'h
   ]),
 ])
 EMPTY = panel('EmptyView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), visible=False, pick=True, children=[
-  text('EmptyTitle', (18, 26, 440, 20), 'Вы не в группе и не в отряде', font=FONT_TITLE, size=14),
-  text('EmptyText', (18, 52, 440, 40), wrap=True, inner= 'Собрать: «Сохранённые» → формирование → «Пригласить всех». Или Shift+ПКМ по кнопке RPL — собрать то, что лежит в «Быстром».', size=12, color=MUTED, aligny='top'),
-  button('OpenSavedButton', (18, 100, 190, 32), 'Открыть сохранённые', 'rpl_tab_saved', style='secondary'),
+  text('EmptyTitle', (18, 26, 440, 20), 'Нет группы или отряда', font=FONT_TITLE, size=14),
+  button('OpenSavedButton', (18, 58, 190, 32), 'Открыть сохранённые', 'rpl_tab_saved', style='secondary'),
 ])
 def chips(prefix, p):
     out = []
@@ -44,7 +43,7 @@ SAVED_ROW = panel('SavedRow', (0, 0, 442, 48), back=lay('panel'), visible=False,
 ])
 SAVED_LIST = put('SavedList', 'WidgetScrollableContainer', placement((14, 10, 442, 432)) + '\t<widgetsArrangement>WIDGETS_ARRANGEMENT_T2B</widgetsArrangement>\n\t<elementsInterval>6</elementsInterval>\n')
 SAVED = panel('SavedView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), visible=False, pick=True, children=[SAVED_LIST, SAVED_ROW,
-  text('NoSavedText', (18, 26, 440, 40), wrap=True, inner= 'Пока ничего не сохранено. Соберите группу или отряд и нажмите «Сохранить».', size=12, color=MUTED, aligny='top', visible=False)])
+  text('NoSavedText', (18, 26, 440, 40), wrap=True, inner= 'Нет сохранённых составов', size=12, color=MUTED, aligny='top', visible=False)])
 DETAIL = panel('DetailView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), visible=False, pick=True, children=[
   button('BackButton', (14, 21, 28, 28), '', 'rpl_tab_saved', style='secondary', children=[iconp('BackIcon', (7, 7, 14, 14), 'IconBack')]),
   value('DetailTitle', (52, 12, None, 24, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 90}), font=FONT_TITLE, size=15),
@@ -53,11 +52,9 @@ DETAIL = panel('DetailView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx'
   button('QuickSaveButton', (None, 20, 100, 30, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 122}), 'Сохранить', 'rpl_quick_save', style='accent', visible=False),
   button('QuickDeleteButton', (None, 21, 28, 28, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 86}), '', 'rpl_quick_delete', style='ghost', visible=False, children=[iconp('QuickDeleteIcon', (6, 6, 16, 16), 'IconDelete')]),
   button('StartInviteButton', (14, 354, 200, 32), 'Пригласить всех · 0', 'rpl_start_invite', style='accent'),
-  value('InviteNote', (224, 354, None, 32, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 14}), wrap=True, size=12, color=MUTED),
 ])
 QUICK_EMPTY = panel('QuickEmptyView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), visible=False, pick=True, children=[
-  text('QuickEmptyTitle', (18, 26, 440, 20), 'В «Быстром» пока пусто', font=FONT_TITLE, size=14),
-  text('QuickEmptyText', (18, 52, 440, 60), wrap=True, inner= 'ПКМ по кнопке RPL запомнит текущий состав для быстрого сбора. Если вы в сохранённом формировании — сюда ляжет оно само. Shift+ПКМ по RPL собирает то, что здесь лежит.', size=12, color=MUTED, aligny='top'),
+  text('QuickEmptyTitle', (18, 26, 440, 20), 'Нет быстрого состава', font=FONT_TITLE, size=14),
 ])
 # строка дележа: общая для «Текущего» и карточки сохранённого (лежит прямо в окне)
 LOOTBAR = panel('LootBar', (14, 146, None, 30, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 14}), pick=True, visible=False, children=[

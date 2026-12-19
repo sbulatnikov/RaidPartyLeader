@@ -476,13 +476,6 @@ local function RenderCurrent()
 		local o = RPL.F( RPL.L.diffOverflow, table.concat( m.overflow, ", " ) )
 		stateText = ( stateText ~= "" ) and ( stateText .. " · " .. o ) or o
 	end
-	if st.kind == "none" and RPL.asm and RPL.asm.firstInvite then
-		stateText = "Позвали " .. RPL.asm.firstInvite
-		if m.invitable > 1 then stateText = stateText .. ". Ещё раз — следующий." end
-	elseif RPL.asm and RPL.asm.showInviteHint and RPL.IsRaidKind( st.kind )
-		and m.invitable > 0 and st.canInvite and #m.overflow == 0 and m.strangers == 0 then
-		stateText = stateText .. " · Нажмите «Пригласить всех» или Shift+ПКМ"
-	end
 	RPL.SetText( RPL.W( "LinkState" ), stateText )
 	-- нет второй строки — название по центру панели, без пустоты под ним
 	SetPosY( RPL.W( "LinkTitle" ), RPL.Px( stateText == "" and 14 or 6 ) )
@@ -620,24 +613,15 @@ function V.DetailF()
 	return RPL.Store.Get( RPL.detailId ), RPL.detailId
 end
 
--- Можно ли сейчас собирать f с этого экрана. Нет — текст причины.
+-- Можно ли сейчас собирать f с этого экрана.
 -- В несвязанном составе лидер может явно запустить «Быстрое».
 -- Само открытие вкладки связь не меняет. У другого сохранённого остаётся скрепка.
 function V.CanAssemble( st, f, key )
 	if st.kind == "none" then return true end
 	local quick = not RPL.link and key == RPL.Store.QuickKey()
-	if quick and not st.isLeader then return false, RPL.L.noteNotLeader end
-	if RPL.link ~= key and not quick then
-		local cur = RPL.Store.Get( RPL.link )
-		if cur and RPL.link ~= RPL.Store.QUICK then return false, RPL.F( RPL.L.noteOther, cur.name ) end
-		if cur then return false, RPL.F( RPL.L.noteOther, RPL.F( RPL.L.linkQuick, cur.name ) ) end
-		return false, RPL.L.noteUnknown
-	end
-	if RPL.KindBlocked( st.kind, f.kind ) then
-		return false, RPL.F( RPL.L.noteKind, RPL.L.kindIn[ st.kind ] or "", RPL.L.kindTo[ f.kind ] or "" )
-	end
-	if not st.canInvite then return false, RPL.L.noteNotLeader end
-	return true
+	if quick and not st.isLeader then return false end
+	if RPL.link ~= key and not quick then return false end
+	return st.canInvite and not RPL.KindBlocked( st.kind, f.kind )
 end
 
 local function RenderDetail()
@@ -677,12 +661,7 @@ local function RenderDetail()
 	RPL.Show( RPL.W( "DetailKindSmall" ), f.kind == "small" )
 	local start = RPL.W( "StartInviteButton" )
 	RPL.SetLabel( start, InviteLabel( st, f, m.invitable ) )
-	local ok, why = V.CanAssemble( st, f, key )
-	RPL.Enable( start, ok and m.invitable > 0 )
-	if ok and st.kind == "none" and RPL.IsRaidKind( f.kind ) and m.invitable > 1 then
-		why = "Зовём одного. После создания отряда нажмите «Пригласить всех»."
-	end
-	RPL.SetText( RPL.W( "InviteNote" ), why or "" )
+	RPL.Enable( start, m.invitable > 0 and V.CanAssemble( st, f, key ) )
 	RPL.Show( ui.groupsPanel, true )
 	RenderGroups( m, "detail", {} )
 end
