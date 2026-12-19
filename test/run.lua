@@ -3,6 +3,7 @@
 -- Скрипты — lua/, пропущенные через tools/strip_debug.py (обычная или отладочная сборка).
 local ROOT = arg and arg[ 1 ] or "."
 local L = ( arg and arg[ 2 ] or ( ROOT .. "/lua" ) ) .. "/"
+local originalType = type
 dofile( ROOT .. "/test/mock.lua" )
 
 -- Сохранённые формирования (как их пишет аддон: участники по группам и местам)
@@ -474,6 +475,8 @@ check( #INVITES == 2 and INVITES[ 1 ].to == "Ульма" and INVITES[ 2 ].to == 
 
 -- Перезапуск аддона: клиент сначала видит персонажа без группы.
 local character, global = deep( CONFIG ), deep( GCONFIG )
+-- При повторной загрузке mock не оборачиваем type второй раз: иначе теряется UniqueId.
+type = originalType
 dofile( ROOT .. "/test/mock.lua" )
 CONFIG, GCONFIG = character, global
 LEAVE()
@@ -585,6 +588,58 @@ local liveLoot = { kind = "party", list = {}, lootScheme = "GROUP", lootQuality 
 check( RPL.View.Differs( sameLoot, liveLoot ), "учитывается изменение дележа" )
 liveLoot.lootScheme, liveLoot.lootQuality = "MASTER", "EPIC"
 check( RPL.View.Differs( sameLoot, liveLoot ), "учитывается изменение ценности" )
+
+-- Сервер применяет обмен позже, а события других участников уже приходят.
+LEAVE() second( 3 )
+local layout = Store.Add( F( 0, "", "small", G12 ), "Расстановка" )
+local swap = raid.SwapMembers
+local function delayedSwap( g, k )
+	SET( "small", G12 )
+	local a, b = STATE.groups[ 1 ], STATE.groups[ g ]
+	a[ 2 ], b[ k ] = b[ k ], a[ 2 ]
+	RPL.link = layout
+	RPL.Refresh()
+	local queue = {}
+	raid.SwapMembers = function( x, y ) table.insert( queue, { x, y } ) end
+	react( "rpl_place_all", "PlaceAllButton" )
+	EVENTS.EVENT_RAID_MEMBER_CHANGED( {} )
+	EVENTS.EVENT_READY_CHECK_INFO_CHANGED( {} )
+	EVENTS.EVENT_RAID_CHANGED( {} )
+	check( #queue == 1, "обмен не повторён на старом составе, группа " .. g )
+	raid.SwapMembers = swap
+	for _, pair in ipairs( queue ) do swap( pair[ 1 ], pair[ 2 ] ) end
+	EVENTS.EVENT_RAID_CHANGED( {} )
+	check( same( STATE.groups, G12 ) and RPL.placing == 0, "обмен подтверждён фактическими местами, группа " .. g )
+end
+delayedSwap( 2, 4 )
+delayedSwap( 1, 6 )
+
+-- Простой перенос в неполном составе, затем порядок внутри группы.
+SET( "small", { { ME, "Мракобес", "Ксаэль", "Вельмира" }, { "Торбьорн" } } )
+local move, moves = raid.MoveMemberToGroup, {}
+raid.MoveMemberToGroup = function( uid, g ) moves[ #moves + 1 ] = { uid, g } end
+react( "rpl_place_all", "PlaceAllButton" )
+EVENTS.EVENT_RAID_MEMBER_CHANGED( {} )
+EVENTS.EVENT_RAID_CHANGED( {} )
+check( #moves == 1, "до ответа сервера перенос отправлен один раз" )
+raid.MoveMemberToGroup = move
+if moves[ 1 ] then move( moves[ 1 ][ 1 ], moves[ 1 ][ 2 ] ) end
+EVENTS.EVENT_RAID_CHANGED( {} )
+EVENTS.EVENT_RAID_CHANGED( {} )
+check( same( STATE.groups, { { ME, "Вельмира", "Ксаэль" }, { "Торбьорн", "Мракобес" } } )
+	and RPL.placing == 0, "подтверждённый перенос сразу запускает следующий шаг" )
+
+-- Нет ответа: аддон не меняет пару по кругу и по новой команде продолжает.
+SET( "small", G12 )
+local one = STATE.groups[ 1 ]
+one[ 2 ], one[ 3 ] = one[ 3 ], one[ 2 ]
+local attempts = 0
+raid.SwapMembers = function() attempts = attempts + 1 end
+react( "rpl_place_all", "PlaceAllButton" ) second( 7 )
+check( attempts == 1 and RPL.placing == 0 and FIND( "PlaceAllButton" ).visible, "без подтверждения нет повторов" )
+raid.SwapMembers = swap
+react( "rpl_place_all", "PlaceAllButton" ) second()
+check( same( STATE.groups, G12 ), "расстановку можно запустить снова" )
 
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )

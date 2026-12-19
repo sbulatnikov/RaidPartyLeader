@@ -29,7 +29,37 @@ local firstTurn = 0 -- сбор отряда вне группы: кого по 
 --------------------------------------------------------------------------------
 local pace = { waiting = false, untilTick = 0 }
 
+-- Событие о готовности или здоровье не подтверждает перенос. Повторный
+-- обмен той же пары до обновления состава отменил бы первый обмен.
+local pendingMove
+
+local function MovePending( st )
+	local op = pendingMove
+	if not op then return false end
+	local a = st.byName[ op.a ]
+	local b = op.b and st.byName[ op.b ]
+	local waiting = a and a.uid == op.uid and RPL.IsRaidKind( st.kind ) and st.canManage
+	if waiting and op.b then
+		waiting = b and b.uid == op.other
+		if waiting and op.from == op.to then
+			waiting = a.g == op.from and b.g == op.from and ( a.s < b.s ) == op.before
+		elseif waiting then
+			waiting = a.g == op.from and b.g == op.to
+		end
+	elseif waiting then
+		waiting = a.g == op.from
+	end
+	if waiting and RPL.tick < op.expires then return true end
+	-- Ожидаем: сервер не подтвердил действие — останавливаем расстановку,
+	-- чтобы не менять ту же пару по кругу. Кнопка остаётся доступна.
+	if waiting then RPL.placing = 0 end
+	pendingMove = nil
+	pace.waiting = false
+	return false
+end
+
 local function CanAct()
+	if MovePending( RPL.st ) then return false end
 	return not pace.waiting or RPL.tick >= pace.untilTick
 end
 
@@ -172,6 +202,7 @@ local function ResetLink()
 	RPL.asm = nil
 	firstTurn = 0
 	RPL.placing = 0
+	pendingMove = nil
 	RPL.order = {}
 	RPL.sel = nil
 end
@@ -342,6 +373,17 @@ end
 --------------------------------------------------------------------------------
 -- Расстановка
 --------------------------------------------------------------------------------
+local function PlaceMember( st, a, to, b )
+	if b then
+		if not G.Swap( st, a, b ) then return false end
+	elseif not G.Move( st, a, to ) then
+		return false
+	end
+	pendingMove = { a = a.name, uid = a.uid, from = a.g, to = to,
+		b = b and b.name, other = b and b.uid, before = b and a.s < b.s, expires = RPL.tick + 5 }
+	return true
+end
+
 -- Один шаг = одна операция; следующий — после ответа сервера (см. темп).
 -- Группы идут без пропусков, поэтому перенос, который невозможен (группа полна,
 -- игрок последний в группе и уходит дальше, нужная группа ещё не появилась),
@@ -350,19 +392,29 @@ end
 PlaceStep = function( only )
 	local st, m = RPL.st, RPL.model
 	if not st or not m or not st.canManage or not RPL.IsRaidKind( st.kind ) then return false end
+	if MovePending( st ) then return false end
 	local target = m.target
+	-- Сначала взаимный обмен: не освобождаем группу, если игроки
+	-- могут сразу занять места друг друга.
 	for _, e in ipairs( m.misplaced ) do
 		if not only or only.name == e.name then
 			local tg = target[ e.name ].g
-			if G.CanMoveTo( st, e, tg ) then
-				G.Move( st, e, tg )
+			for _, o in ipairs( st.groups[ tg ] or {} ) do
+				local ot = target[ o.name ]
+				if ot and ot.g == e.g and PlaceMember( st, e, tg, o ) then return true end
+			end
+		end
+	end
+	for _, e in ipairs( m.misplaced ) do
+		if not only or only.name == e.name then
+			local tg = target[ e.name ].g
+			if PlaceMember( st, e, tg ) then
 				RPL.Log( "расстановка:", e.name, e.g, "->", tg ) --@debug
 				return true
 			end
 			for _, o in ipairs( st.groups[ tg ] or {} ) do
 				local ot = target[ o.name ]
-				if not ot or ot.g ~= tg then
-					G.Swap( st, e, o )
+				if ( not ot or ot.g ~= tg ) and PlaceMember( st, e, tg, o ) then
 					RPL.Log( "расстановка: обмен", e.name, "<->", o.name ) --@debug
 					return true
 				end
@@ -372,8 +424,8 @@ PlaceStep = function( only )
 	-- все в своих группах — восстанавливаем порядок внутри групп
 	if #m.misplaced == 0 or only then
 		for _, e in ipairs( m.misordered ) do
-			if ( not only or only.name == e.name ) and e.orderSwap then
-				G.Swap( st, e, e.orderSwap )
+			if ( not only or only.name == e.name ) and e.orderSwap
+				and PlaceMember( st, e, e.g, e.orderSwap ) then
 				RPL.Log( "порядок: обмен", e.name, "<->", e.orderSwap.name ) --@debug
 				return true
 			end
@@ -1147,7 +1199,7 @@ end
 --@end
 
 local function OnChanged()
-	pace.waiting = false -- сервер ответил: можно следующую операцию
+	pace.waiting = false -- перенос проверяем отдельно по фактическим местам
 	RPL.Refresh()
 end
 
