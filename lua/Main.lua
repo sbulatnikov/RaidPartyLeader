@@ -9,7 +9,7 @@ RPL.sel = nil            -- имя выбранного участника
 RPL.link = nil           -- с чем связан текущий состав: id сохранённого или Store.QUICK (снимок)
 RPL.detailId = nil
 RPL.order = {}           -- визуальный порядок внутри группы: [ник] = число
-RPL.asm = nil            -- сбор: { active, roles = {}, convertAt, raidSince, inviteRestAt, lootTry, rolesManual, lootManual }
+RPL.asm = nil            -- сбор: { active, roles = {}, convertAt, raidSince, firstInvite, lootTry, rolesManual, lootManual }
 RPL.placing = 0          -- сколько секунд ещё расставлять по местам
 RPL.readyShow = false    -- показывать ли на карточках результат проверки готовности
 RPL.dialog = nil         -- { mode = "new" | "copy" | "rename", id }
@@ -39,7 +39,6 @@ local function Acted()
 end
 
 local PlaceStep -- объявлена ниже, в разделе «Расстановка»
-local InviteMissing -- объявлена ниже, в разделе «Приглашения и сбор»
 
 --------------------------------------------------------------------------------
 -- Обновление
@@ -53,14 +52,9 @@ local function SyncAssembly( st, f )
 		if t.n ~= st.me and not st.byName[ t.n ] then left = left + 1 end
 	end
 	-- группа стала отрядом: роли выдаём не сразу, а через пару секунд (RoleStep).
-	-- Как SaveRaid: отряд появился — один раз зовём всех остальных (через секунду, когда
-	-- отряд уже принимает приглашения). Дальше — «Пригласить всех» / Shift+ПКМ.
 	if RPL.IsRaidKind( st.kind ) and not RPL.IsRaidKind( prevKind ) then
 		asm.raidSince = RPL.tick
-		-- Между группой и отрядом клиент может на время показать «Без группы».
-		if asm.active and f and f.kind == st.kind and left > 0 and ( asm.firstInvite or asm.convertAt ) then
-			asm.inviteRestAt = RPL.tick + 1
-		end
+		asm.showInviteHint = asm.active and left > 0
 		asm.firstInvite, asm.convertAt = nil, nil
 	end
 	-- собрано, когда все пришли И тип совпал (группа уже стала отрядом нужного вида):
@@ -68,7 +62,6 @@ local function SyncAssembly( st, f )
 	local kindReady = not f or f.kind == st.kind
 	if left == 0 and kindReady and asm.active then
 		asm.active = false
-		asm.inviteRestAt = nil
 		local m = V.BuildCurrent( st )
 		local off = #m.misplaced + #m.misordered
 		if off > 0 and st.canManage and RPL.IsRaidKind( st.kind ) then
@@ -227,16 +220,6 @@ function RPL.Refresh()
 	local f = Store.Get( RPL.link )
 	SyncAssembly( st, f )
 	MaybeConvert( st, f )
-	-- отряд появился (после приглашения первого) — один раз зовём остальных
-	local asm = RPL.asm
-	if asm and asm.active and asm.inviteRestAt and RPL.tick >= asm.inviteRestAt then
-		-- Ожидаем: права приходят позже состава — ждём до пяти секунд, затем только ручной дозов.
-		if RPL.tick - asm.inviteRestAt >= 5 then
-			asm.inviteRestAt = nil
-		elseif f and st.kind == f.kind and st.canInvite and st.meEntry then
-			InviteMissing( f )
-		end
-	end
 	prevKind = st.kind
 	V.Render()
 	-- одна автоматическая операция за раз
@@ -271,20 +254,10 @@ local function EnsureAsm()
 	return RPL.asm
 end
 
--- Плюс, ввод имени и общий дозов могут сработать до обновления состава.
--- После превращения группы приглашение в отряд уже отдельное.
-local recentInvites = {}
-local INVITE_GAP_MS = 2000
-
-function RPL.InviteNow( name )
-	local key = ( raid.IsExist() and "raid:" or "party:" ) .. RPL.Lower( name )
-	local now = common.GetAbsTimeMs()
-	local last = recentInvites[ key ]
-	if last and now >= last and now - last < INVITE_GAP_MS then return false end
-	recentInvites[ key ] = now
+local function InviteNow( name )
+	if RPL.asm then RPL.asm.showInviteHint = nil end
 	G.Invite( name ) -- в отряд, если он есть, иначе в группу
 	RPL.Log( "приглашение:", name ) --@debug
-	return true
 end
 
 -- Недостающие участники формирования в порядке мест: группа, затем место
@@ -304,12 +277,10 @@ end
 --   вне группы: группа — всех; отряд — одного: сначала первого по местам, при каждом
 --     следующем нажатии — следующего (первый может быть не в сети, а узнать это вне группы
 --     нельзя). Приглашения в группу пачкой повисли бы открытыми, когда она станет отрядом.
---     Кто примет — группа станет отрядом
---     (MaybeConvert), и остальных аддон позовёт сам один раз (SyncAssembly, inviteRestAt);
---   в группе, а собираем отряд: сначала превращаем группу, остальных — когда отряд появится;
+--     После превращения группы в отряд остальных зовём только по следующему нажатию.
 --   иначе: всех, сколько помещается. Места считаются по всем в составе, и по
 --     «не из состава» тоже: по порядку мест последние не помещаются.
-InviteMissing = function( f )
+local function InviteMissing( f )
 	local st = RPL.st
 	if not f or not st then return 0 end
 	EnsureAsm()
@@ -318,7 +289,7 @@ InviteMissing = function( f )
 		if #list == 0 then return 0 end
 		firstTurn = firstTurn % #list + 1
 		RPL.asm.firstInvite = list[ firstTurn ].n
-		RPL.InviteNow( RPL.asm.firstInvite )
+		InviteNow( RPL.asm.firstInvite )
 		return 1
 	end
 	if st.kind == "party" and RPL.IsRaidKind( f.kind ) and #st.list >= 2 then
@@ -326,21 +297,24 @@ InviteMissing = function( f )
 		MaybeConvert( st, f )
 		return 0
 	end
-	-- Ручное приглашение всех заменяет ещё не выполненный автоматический дозов.
-	RPL.asm.inviteRestAt = nil
+	local sent = {}
 	local free = V.FreeSlots( st, f )
 	local n = 0
 	for _, t in ipairs( list ) do
 		if n >= free then break end
-		RPL.InviteNow( t.n )
-		n = n + 1
+		local key = RPL.Lower( t.n )
+		if not sent[ key ] then
+			sent[ key ] = true
+			InviteNow( t.n )
+			n = n + 1
+		end
 	end
 	return n
 end
 
 local function InviteOne( name )
 	EnsureAsm()
-	RPL.InviteNow( name )
+	InviteNow( name )
 end
 
 -- Собрать формирование key (id сохранённого или Store.QUICK) или привести его в боевую
@@ -734,7 +708,7 @@ local function OnInvite()
 		RPL.Trace( RPL.L.toastNick )
 		return
 	end
-	if not RPL.InviteNow( name ) then return end
+	InviteNow( name )
 	edit:SetText( RPL.WS( "" ) )
 	RPL.Trace( RPL.F( RPL.L.toastInvited, name ) )
 end
@@ -1101,12 +1075,6 @@ end
 local crossDumpAt = nil
 --@end
 local function OnSecond()
-	if next( recentInvites ) then
-		local now = common.GetAbsTimeMs()
-		for key, t in pairs( recentInvites ) do
-			if now < t or now - t >= INVITE_GAP_MS then recentInvites[ key ] = nil end
-		end
-	end
 	RPL.tick = RPL.tick + 1
 	--@debug
 	if crossDumpAt and RPL.tick >= crossDumpAt then
@@ -1240,7 +1208,9 @@ local function HookDnD()
 	local stop = DnD.StopDragging
 	DnD.StopDragging = function( ... )
 		if ButtonDragMoved() then dragEnd = RPL.tick end
-		return stop( ... )
+		local drag = DnD.Dragging and DnD.Widgets[ DnD.Dragging ]
+		stop( ... )
+		if drag and drag.wtMovable == V.ui.window then V.Render() end
 	end
 end
 

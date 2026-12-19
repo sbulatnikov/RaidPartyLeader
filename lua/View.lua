@@ -440,6 +440,14 @@ local function RenderModeChip( st )
 	end
 end
 
+local function InviteLabel( st, f, count )
+	if f and RPL.IsRaidKind( f.kind ) then
+		if st.kind == "none" then return "Начать сбор" end
+		if st.kind == "party" and #st.list >= 2 then return "Создать отряд" end
+	end
+	return RPL.F( RPL.L.inviteAll, count )
+end
+
 local function RenderCurrent()
 	local m = RPL.model
 	local st, f = m.st, m.f
@@ -471,6 +479,9 @@ local function RenderCurrent()
 	if st.kind == "none" and RPL.asm and RPL.asm.firstInvite then
 		stateText = "Позвали " .. RPL.asm.firstInvite
 		if m.invitable > 1 then stateText = stateText .. ". Ещё раз — следующий." end
+	elseif RPL.asm and RPL.asm.showInviteHint and RPL.IsRaidKind( st.kind )
+		and m.invitable > 0 and st.canInvite and #m.overflow == 0 and m.strangers == 0 then
+		stateText = stateText .. " · Нажмите «Пригласить всех» или Shift+ПКМ"
 	end
 	RPL.SetText( RPL.W( "LinkState" ), stateText )
 	-- нет второй строки — название по центру панели, без пустоты под ним
@@ -498,16 +509,10 @@ local function RenderCurrent()
 	RPL.Enable( save, st.kind ~= "none" )
 	RPL.Show( RPL.W( "InfoText" ), false )
 
-	-- действия: «Пригласить всех» — пока кого-то не хватает. Вне группы позовёт первого
-	-- по местам, в группе для отряда — сначала превратит её, остальных позовёт сам.
-	-- Число — сколько реально позовёт: на чужие места не рассчитываем.
 	local inviteAll = RPL.W( "InviteAllButton" )
 	local showInviteAll = f ~= nil and #m.pending > 0
 	RPL.Show( inviteAll, showInviteAll )
-	-- отряд вне группы собирается с одного приглашения
-	local willInvite = m.invitable
-	if st.kind == "none" and f and RPL.IsRaidKind( f.kind ) then willInvite = math.min( 1, willInvite ) end
-	RPL.SetLabel( inviteAll, RPL.F( RPL.L.inviteAll, willInvite ) )
+	RPL.SetLabel( inviteAll, InviteLabel( st, f, m.invitable ) )
 	RPL.Enable( inviteAll, m.invitable > 0 and st.canInvite and not RPL.KindBlocked( st.kind, f and f.kind ) )
 	local placeAll = RPL.W( "PlaceAllButton" )
 	-- «Расставить» встаёт к левому краю, когда «Пригласить всех» скрыта
@@ -669,11 +674,11 @@ local function RenderDetail()
 	RPL.Show( RPL.W( "DetailKindRaid" ), f.kind == "raid" )
 	RPL.Show( RPL.W( "DetailKindSmall" ), f.kind == "small" )
 	local start = RPL.W( "StartInviteButton" )
-	RPL.SetLabel( start, RPL.F( RPL.L.inviteAll, m.invitable ) )
+	RPL.SetLabel( start, InviteLabel( st, f, m.invitable ) )
 	local ok, why = V.CanAssemble( st, f, key )
 	RPL.Enable( start, ok and m.invitable > 0 )
 	if ok and st.kind == "none" and RPL.IsRaidKind( f.kind ) and m.invitable > 1 then
-		why = "Сначала зовём одного. Когда он вступит, создадим отряд и позовём остальных."
+		why = "Зовём одного. После создания отряда нажмите «Пригласить всех»."
 	end
 	RPL.SetText( RPL.W( "InviteNote" ), why or "" )
 	RPL.Show( ui.groupsPanel, true )
@@ -715,9 +720,6 @@ function V.ConfirmLeader( name )
 end
 
 local function SetWindowWidth( cols )
-	-- LibDnD до завершения перетаскивания возвращает размер на момент захвата.
-	local drag = DnD.Dragging and DnD.Widgets[ DnD.Dragging ]
-	if drag and drag.wtMovable == ui.window then return end
 	if cols == currentCols then return end
 	currentCols = cols
 	local P = RPL.Px
@@ -758,6 +760,9 @@ function V.Render()
 		local f = V.DetailF()
 		cols = f and RPL.KindGroups( f.kind ) or 1
 	end
+	-- LibDnD до завершения перетаскивания возвращает размер на момент захвата.
+	local drag = DnD.Dragging and DnD.Widgets[ DnD.Dragging ]
+	if cols ~= currentCols and drag and drag.wtMovable == ui.window then return end
 	SetWindowWidth( cols )
 	RPL.Show( RPL.W( "TabCurrentLine" ), tab == "current" )
 	RPL.Show( RPL.W( "TabSavedLine" ), tab == "saved" or tab == "detail" )

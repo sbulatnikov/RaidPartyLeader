@@ -105,7 +105,7 @@ LEAVE() second( 3 )
 check( RPL.link == nil and Store.QuickKey() == 4, "вышли: связь сброшена, «Быстрое» осталось" )
 
 -- 5. Shift+ПКМ вне группы: «Быстрое» = «Вечерний рейд» (отряд). Первый по местам ->
---    группа -> отряд -> один раз все остальные -> пришли все -> расстановка, роли, дележ
+--    группа -> отряд -> по кнопке все остальные -> пришли все -> расстановка, роли, дележ
 Store.SetQuickRef( 1 )
 INVITES = {} LOG = {} nlog = 0
 rmb( true ) second()
@@ -117,8 +117,11 @@ check( FIND( "CurrentView" ).visible and TEXT( "LinkTitle" ) == "Вечерни�
 ACCEPT( "Вельмира" ) second()
 check( has( LOG, "create" ) and STATE.kind == "raid", "принял первый: группа стала отрядом" )
 second( 2 )
+check( #INVITES == 1 and string.find( TEXT( "LinkState" ), "Нажмите", 1, true ), "превращение в отряд не отправляет приглашений" )
+react( "rpl_invite_all", "InviteAllButton" )
+check( not string.find( TEXT( "LinkState" ), "Нажмите", 1, true ), "подсказка скрывается после приглашения" )
 local rest = invited()
-check( #rest == 23 and INVITES[ 2 ].into == "raid", "отряд появился: один раз позваны остальные (" .. ( #rest - 1 ) .. ")" )
+check( #rest == 23 and INVITES[ 2 ].into == "raid", "по нажатию позваны остальные (" .. ( #rest - 1 ) .. ")" )
 second( 3 )
 check( #INVITES == 23, "без нажатий больше не зовёт" )
 -- приходят все, кроме одного, вперемешку по группам
@@ -331,7 +334,13 @@ check( not status.visible and STATE.leader == ME, "смена вкладки о�
 local ui = RPL.View.ui
 ui.window.pl.posX = 1300
 Store.SetQuickRef( 1 )
+local narrow = ui.window.pl.sizeX
+DnD.Widgets = { { wtMovable = ui.window } }
+DnD.Dragging, DnD.Reset = 1, ui.window:GetPlacementPlain()
 react( "rpl_tab_quick" )
+check( ui.window.pl.sizeX == narrow and not ui.groupsPanel.visible, "ширина и таблица не меняются во время перетаскивания" )
+DnD.StopDragging( false )
+check( ui.window.pl.sizeX > narrow and ui.groupsPanel.visible, "после отпускания сразу видны все группы" )
 check( ui.window.pl.posX + ui.window.pl.sizeX <= 1920 and ui.window.pl.posX > 0, "расширенное окно осталось на экране" )
 for g, grp in ipairs( ui.groups ) do
 	local p = grp.w.pl
@@ -348,10 +357,12 @@ check( #INVITES == 1 and RPL.link == Store.QUICK and string.find( TEXT( "LinkSta
 ACCEPT( "Вельмира" ) RPL.Refresh()
 LEAVE() RPL.Refresh()
 SET( "raid", { { ME, "Вельмира" } }, "Вельмира" ) second( 2 )
-check( #INVITES == 1, "пока нет прав, приглашения ждут" )
+check( #INVITES == 1, "без прав нет приглашений" )
 STATE.leader = ME
 second( 5 )
-check( #INVITES == 23 and INVITES[ 2 ].into == "raid", "после разрыва и задержки прав остальных позвали один раз" )
+check( #INVITES == 1, "получение прав не запускает приглашения" )
+react( "rpl_invite_all", "InviteAllButton" )
+check( #INVITES == 23 and INVITES[ 2 ].into == "raid", "после разрыва и задержки прав кнопка сразу зовёт остальных" )
 LEAVE() second( 3 )
 INVITES = {}
 react( "rpl_tab_quick" )
@@ -366,14 +377,14 @@ INVITES = {}
 react( "rpl_tab_quick" )
 react( "rpl_start_invite", "StartInviteButton" )
 SET( "raid", { { ME, "Вельмира" } } ) second( 4 )
-check( #INVITES == 23, "переход сразу в отряд без события группы" )
+check( #INVITES == 1, "прямой переход в отряд не вызывает приглашений" )
 LEAVE() second( 3 )
 INVITES = {}
 react( "rpl_tab_quick" )
 react( "rpl_start_invite", "StartInviteButton" )
 SET( "raid", { { ME, "Вельмира" } }, "Вельмира" ) second( 8 )
 STATE.leader = ME second()
-check( #INVITES == 1, "после истечения ожидания прав приглашения не уходят" )
+check( #INVITES == 1, "при позднем получении прав приглашения не уходят" )
 
 LEAVE() second( 3 )
 INVITES = {}
@@ -389,12 +400,12 @@ react( "rpl_invite", "InviteButton" )
 second()
 local unique = {}
 for _, inv in ipairs( INVITES ) do unique[ inv.to ] = ( unique[ inv.to ] or 0 ) + 1 end
-check( #INVITES == 23 and unique[ "Ксаэль" ] == 1 and unique[ "Лиорана" ] == 1, "дозов не повторяет плюс и приглашение по нику" )
+check( #INVITES == 3 and unique[ "Ксаэль" ] == 1 and unique[ "Лиорана" ] == 1, "после плюса и ввода имени нет автодозова" )
 react( "rpl_invite_all", "InviteAllButton" )
-check( #INVITES == 23, "кнопка сразу после таймера не дублирует приглашения" )
-second( 3 )
+check( #INVITES == 25, "ручной вызов сразу отправляет все 22 приглашения" )
 react( "rpl_retry", "RetryButton", { widget = retry } )
-check( #INVITES == 24 and INVITES[ 24 ].to == "Ксаэль", "через три секунды можно снова позвать вручную" )
+react( "rpl_retry", "RetryButton", { widget = retry } )
+check( #INVITES == 27 and INVITES[ 26 ].to == "Ксаэль" and INVITES[ 27 ].to == "Ксаэль", "два отдельных нажатия без паузы сразу отправляют два приглашения" )
 
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )
