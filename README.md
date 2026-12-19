@@ -5,7 +5,7 @@
 
 ![Окно RaidPartyLeader](release/promo/RaidPartyLeader-1-cover.png)
 
-Версия 0.11.7 (бета). Автор — NoMercy.
+Версия 0.11.8 (бета). Автор — NoMercy.
 
 ## Что умеет
 
