@@ -1,8 +1,7 @@
 CURRENT = panel('CurrentView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), pick=True, children=[
-  panel('LinkBar', (14, 6, None, 54, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 14}), back=lay('panel'), children=[
+  panel('LinkBar', (14, 12, None, 46, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 14}), back=lay('panel'), children=[
     iconp('LinkIcon', (12, 15, 16, 16), 'IconLink'),
-    value('LinkTitle', (36, 6, None, 18, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 275}), size=13),
-    value('LinkState', (12, 34, None, 16, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 12}), size=12, color=DIM),
+    value('LinkTitle', (36, 14, None, 18, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 275}), size=13),
     button('LinkPickButton', (None, 8, 32, 30, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 155}), '', 'rpl_link_pick', style='secondary', visible=False, children=[iconp('LinkPickIcon', (8, 7, 16, 16), 'IconLink')]),
     button('UpdateButton', (None, 8, 90, 30, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 175}), 'Обновить', 'rpl_update', style='accent', visible=False),
     button('SaveAsNewButton', (None, 8, 160, 30, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 7}), 'Сохранить как новый', 'rpl_save_copy', style='secondary', visible=False),

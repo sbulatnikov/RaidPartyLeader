@@ -8,15 +8,14 @@
 			<HighPos>17</HighPos>
 		</X>
 		<Y>
-			<Pos>7</Pos>
-			<Size>65</Size>
+			<Pos>14</Pos>
+			<Size>55</Size>
 		</Y>
 	</Placement>
 	<BackLayer href="Textures/PanelFrame.Frame_8_8_8_8.(WidgetLayerTiledTexture).xdb" />
 	<Children>
 		<Item href="LinkIcon.(WidgetPanel).xdb" />
 		<Item href="LinkTitle.(WidgetTextView).xdb" />
-		<Item href="LinkState.(WidgetTextView).xdb" />
 		<Item href="LinkPickButton.(WidgetButton).xdb" />
 		<Item href="UpdateButton.(WidgetButton).xdb" />
 		<Item href="SaveAsNewButton.(WidgetButton).xdb" />

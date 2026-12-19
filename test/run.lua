@@ -124,9 +124,9 @@ check( FIND( "CurrentView" ).visible and TEXT( "LinkTitle" ) == "Вечерни�
 ACCEPT( "Вельмира" ) second()
 check( has( LOG, "create" ) and STATE.kind == "raid", "принял первый: группа стала отрядом" )
 second( 2 )
-check( #INVITES == 1 and not string.find( TEXT( "LinkState" ), "Нажмите", 1, true ), "превращение в отряд не отправляет приглашений" )
+check( #INVITES == 1, "превращение в отряд не отправляет приглашений" )
 react( "rpl_invite_all", "InviteAllButton" )
-check( not string.find( TEXT( "LinkState" ), "Нажмите", 1, true ), "после приглашения нет инструкции" )
+check( mainForm.kids.LinkState == nil, "отрисовка не запрашивает строку изменений" )
 local rest = invited()
 check( #rest == 23 and INVITES[ 2 ].into == "raid", "по нажатию позваны остальные (" .. ( #rest - 1 ) .. ")" )
 second( 3 )
@@ -136,7 +136,7 @@ local order = { "Дорн", "Ярена", "Хаггард", "Каэлум", "З�
 	"Нордрик", "Кельтар", "Гримтус", "Тиаль", "Мракобес", "Иссандра", "Торбьорн", "Эйлин", "Сайрен", "Лиорана" }
 for _, n in ipairs( order ) do ACCEPT( n ) end
 second()
-check( RPL.asm.active and string.find( TEXT( "LinkState" ), "нет 1", 1, true ), "не хватает одного — сбор идёт" )
+check( RPL.asm.active and #RPL.model.pending == 1, "не хватает одного — сбор идёт" )
 INVITES = {}
 rmb( true ) second()
 check( #INVITES == 1 and INVITES[ 1 ].to == "Ксаэль", "Shift+ПКМ в своём: дозвал недостающего" )
@@ -163,13 +163,8 @@ SET( "small", { { ME, "Вельмира", "Ксаэль", "Лиорана", "С�
 second()
 check( RPL.link == nil, "чужой отряд: связи нет" )
 RPL.link = 2 Store.SetLink( 2 ) RPL.Refresh() -- скрепка (как OnMenuPick)
-check( string.find( TEXT( "LinkState" ), "не из состава 1", 1, true ) and string.find( TEXT( "LinkState" ), "не помещаются: Иссандра", 1, true ),
-	"скрепка: «не из состава 1 · не помещаются: Иссандра» (" .. TEXT( "LinkState" ) .. ")" )
-check( FIND( "LinkState" ).pl.highPosX <= RPL.Px( 12 ) and FIND( "LinkTitle" ).pl.highPosX > 0,
-	"только название ограничено кнопками" )
-for _, button in ipairs( { "LinkPickButton", "UpdateButton", "SaveAsNewButton", "SaveButton" } ) do
-	check( FIND( button ).pl.posY + RPL.Px( 30 ) <= RPL.Px( 34 ), "кнопка выше строки изменений: " .. button )
-end
+check( FIND( "UpdateButton" ).visible and FIND( "SaveAsNewButton" ).visible and FIND( "RPLBadge" ).tex == "tex:DOT_WARN",
+	"при отличиях доступны обновление и сохранение копии, индикатор жёлтый" )
 check( TEXT( "InviteAllButton" ) == "Пригласить всех · 1", "кнопка считает только тех, кто влезет" )
 local stranger = RPL.st.byName[ "Чужак" ]
 check( stranger and stranger.stranger, "Чужак помечен «не из состава»" )
@@ -284,7 +279,7 @@ CLS[ "Тарвин" ] = "PRIEST"
 SET( "party", { { ME, "Тарвин" } } ) second()
 check( RPL.st.byName[ "Тарвин" ].cls == "PRIEST" and Store.GetClass( "Тарвин" ) == "PRIEST", "сменил класс: значок и запомненный класс новые" )
 RPL.link = savedId Store.SetLink( savedId ) RPL.Refresh()
-check( RPL.View.DiffSummary( Store.Get( savedId ), RPL.st ) == nil, "смена класса — не изменение состава" )
+check( not RPL.View.Differs( Store.Get( savedId ), RPL.st ), "смена класса — не изменение состава" )
 CLS[ "Тарвин" ] = ""
 second()
 check( RPL.st.byName[ "Тарвин" ].cls == "PRIEST", "класс не пришёл: показываем запомненный" )
@@ -365,7 +360,7 @@ Store.SetQuickSnap( F( 0, "", "raid", G24 ), "Снимок" )
 INVITES = {}
 react( "rpl_tab_quick" )
 react( "rpl_start_invite", "StartInviteButton" )
-check( #INVITES == 1 and RPL.link == Store.QUICK and INVITES[ 1 ].to == "Вельмира" and not string.find( TEXT( "LinkState" ), "Позвали", 1, true ), "быстрый сбор без пояснения в статусе" )
+check( #INVITES == 1 and RPL.link == Store.QUICK and INVITES[ 1 ].to == "Вельмира", "быстрый сбор без пояснения в статусе" )
 ACCEPT( "Вельмира" ) RPL.Refresh()
 LEAVE() RPL.Refresh()
 SET( "raid", { { ME, "Вельмира" } }, "Вельмира" ) second( 2 )
@@ -583,8 +578,13 @@ end
 SET( "small", many ) second()
 RPL.link = 2
 react( "rpl_tab_current" )
-check( string.find( TEXT( "LinkState" ), "без места: 11", 1, true ) and RPL.CharLen( TEXT( "LinkState" ) ) <= 73,
-	"вместо длинного списка виден счётчик: " .. TEXT( "LinkState" ) )
+check( RPL.model.invitable == 0 and not FIND( "InviteAllButton" ).enabled and mainForm.kids.LinkState == nil,
+	"отряд заполнен, список не помещающихся игроков не выводится" )
+local sameLoot = { kind = "party", members = {}, lootScheme = "MASTER", lootQuality = "RARE" }
+local liveLoot = { kind = "party", list = {}, lootScheme = "GROUP", lootQuality = "RARE" }
+check( RPL.View.Differs( sameLoot, liveLoot ), "учитывается изменение дележа" )
+liveLoot.lootScheme, liveLoot.lootQuality = "MASTER", "EPIC"
+check( RPL.View.Differs( sameLoot, liveLoot ), "учитывается изменение ценности" )
 
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )

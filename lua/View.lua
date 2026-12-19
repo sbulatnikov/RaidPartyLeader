@@ -72,7 +72,7 @@ function V.BuildCurrent( st )
 	local ng = RPL.KindGroups( st.kind )
 	if f then ng = math.max( ng, RPL.KindGroups( f.kind ) ) end
 	local m = { st = st, f = f, target = target, ng = ng, groups = {}, misplaced = {}, misordered = {}, pending = {},
-		invitable = 0, overflow = {}, strangers = 0, badge = false }
+		invitable = 0, badge = false }
 	for g = 1, ng do m.groups[ g ] = {} end
 	for _, e in ipairs( st.list ) do
 		local t = target[ e.name ]
@@ -80,7 +80,6 @@ function V.BuildCurrent( st )
 		if e.misplaced then table.insert( m.misplaced, e ) end
 		-- «не из состава»: в связанном формировании его нет. Аддон таких не трогает, только помечает
 		e.stranger = ( f ~= nil and st.kind ~= "none" and not t and e.name ~= st.me ) and true or false
-		if e.stranger then m.strangers = m.strangers + 1 end
 		if m.groups[ e.g ] then table.insert( m.groups[ e.g ], e ) end
 	end
 	-- Недостающих из связанного формирования показываем, пока мы в нём (или собираем его):
@@ -98,16 +97,7 @@ function V.BuildCurrent( st )
 			if ( a.g or 0 ) ~= ( b.g or 0 ) then return ( a.g or 0 ) < ( b.g or 0 ) end
 			return ( a.s or 0 ) < ( b.s or 0 )
 		end )
-		-- Мест на всех может не хватить: их занимают «не из состава». Зовём по порядку мест,
-		-- последние не помещаются (m.overflow). Вне группы считаем всех: места ещё свободны.
-		local free = V.FreeSlots( st, f )
-		for i, p in ipairs( m.pending ) do
-			if st.kind ~= "none" and i > free then
-				table.insert( m.overflow, p.name )
-			else
-				m.invitable = m.invitable + 1
-			end
-		end
+		m.invitable = st.kind == "none" and #m.pending or math.min( #m.pending, V.FreeSlots( st, f ) )
 		for _, p in ipairs( m.pending ) do
 			local g = math.min( p.g or 1, ng )
 			if #m.groups[ g ] >= RPL.GROUP_SIZE then
@@ -142,7 +132,7 @@ function V.BuildCurrent( st )
 			end
 		end
 	end
-	if #m.misplaced > 0 or #m.misordered > 0 then m.badge = true end
+	m.badge = m.badge or #m.misplaced > 0 or #m.misordered > 0 or V.Differs( f, st )
 	return m
 end
 
@@ -173,56 +163,12 @@ function V.BuildDetail( f, st )
 	return m
 end
 
--- Что именно отличается от сохранённого: nil, если совпадает
-function V.DiffSummary( f, st )
-	if not f then return nil end
-	local raidKind = RPL.IsRaidKind( st.kind )
-	local saved = {}
-	local missing, moved = 0, 0
-	for _, t in ipairs( f.members or {} ) do
-		saved[ t.n ] = t
-		local e = st.byName[ t.n ]
-		if not e then missing = missing + 1
-		elseif raidKind and e.g ~= t.g then moved = moved + 1 end
-	end
-	local added = 0
-	for _, e in ipairs( st.list ) do
-		if not saved[ e.name ] and not e.foreign then added = added + 1 end
-	end
-	local roles = false
-	if raidKind then
-		local assist = RPL.Set( f.assist )
-		for _, e in ipairs( st.list ) do
-			if ( e.assist and true or false ) ~= ( assist[ e.name ] and true or false )
-				or ( e.loot and true or false ) ~= ( f.loot == e.name ) then
-				roles = true
-				break
-			end
-		end
-	end
-	local parts = {}
-	if f.kind ~= st.kind and st.kind ~= "none" then parts[ #parts + 1 ] = RPL.L.diffKind end
-	if missing > 0 then parts[ #parts + 1 ] = RPL.F( RPL.L.diffMissing, missing ) end
-	if added > 0 then parts[ #parts + 1 ] = RPL.F( RPL.L.diffAdded, added ) end
-	if roles then parts[ #parts + 1 ] = RPL.L.diffRoles end
-	if st.kind ~= "none" and f.lootScheme and st.lootScheme and f.lootScheme ~= st.lootScheme then
-		parts[ #parts + 1 ] = RPL.L.diffLoot
-	end
-	if st.kind ~= "none" and f.lootQuality and st.lootQuality and f.lootQuality ~= st.lootQuality then
-		parts[ #parts + 1 ] = RPL.L.diffQuality
-	end
-	-- перестановки текстом не пишем: для них есть флажки и «Расставить»
-	if #parts == 0 then
-		if moved > 0 then return "" end -- отличается только местами
-		return nil
-	end
-	return RPL.L.diffPrefix .. table.concat( parts, " · " )
-end
-
 -- Отличается ли текущий состав от сохранённого (состав, группы, роли, тип)
 function V.Differs( f, st )
 	if not f then return false end
 	if f.kind ~= st.kind then return true end
+	if f.lootScheme and st.lootScheme and f.lootScheme ~= st.lootScheme then return true end
+	if f.lootQuality and st.lootQuality and f.lootQuality ~= st.lootQuality then return true end
 	local raidKind = RPL.IsRaidKind( st.kind )
 	local count = 0
 	for _, t in ipairs( f.members or {} ) do
@@ -420,15 +366,6 @@ local function SetPosX( w, x )
 	w:SetPlacementPlain( p )
 end
 
-local posY = {}
-local function SetPosY( w, y )
-	if not w or posY[ w ] == y then return end
-	posY[ w ] = y
-	local p = w:GetPlacementPlain()
-	p.posY = y
-	w:SetPlacementPlain( p )
-end
-
 local function RenderModeChip( st )
 	local kind = st.kind
 	local cap = RPL.KindGroups( kind ) * RPL.GROUP_SIZE
@@ -447,18 +384,6 @@ local function InviteLabel( st, f, count )
 	return RPL.F( RPL.L.inviteAll, count )
 end
 
--- Нижняя строка проходит под кнопками по всей ширине панели.
-local linkStateWidth
-local linkButtons = { "LinkPickButton", "UpdateButton", "SaveAsNewButton", "SaveButton" }
-local function RenderLinkState( text )
-	local P = RPL.Px
-	local y = P( text == "" and 12 or 3 )
-	for _, name in ipairs( linkButtons ) do SetPosY( RPL.W( name ), y ) end
-	SetPosY( RPL.W( "LinkTitle" ), y + P( 6 ) )
-	SetPosY( RPL.W( "LinkIcon" ), y + P( 7 ) )
-	RPL.SetText( RPL.W( "LinkState" ), text )
-end
-
 local function RenderCurrent()
 	local m = RPL.model
 	local st, f = m.st, m.f
@@ -474,32 +399,11 @@ local function RenderCurrent()
 	-- связь: сохранённое, снимок из «Быстрого» (не сохранено) или ничего (неизвестный состав)
 	local quick = ( RPL.link == RPL.Store.QUICK )
 	local saved = f ~= nil and not quick
-	local summary = f and V.DiffSummary( f, st )
-	-- перестановки (другая группа или другой порядок в группе) — тоже изменение: можно «Обновить»
-	local differs = summary ~= nil or #m.misplaced > 0 or #m.misordered > 0
 	RPL.Show( RPL.W( "LinkIcon" ), f ~= nil )
 	local title = ( saved and f.name ) or ( quick and RPL.F( RPL.L.linkQuick, f.name ) )
 		or ( raidKind and RPL.L.currentRaid or RPL.L.currentParty )
 	RPL.SetText( RPL.W( "LinkTitle" ), title )
-	local stateText = f and ( summary or "" ) or RPL.L.notSaved
-	-- кому не хватило места из-за «не из состава» — последние по местам
-	if #m.overflow > 0 then
-		local sep = stateText ~= "" and " · " or ""
-		local overflow = RPL.F( RPL.L.diffOverflow, table.concat( m.overflow, ", " ) )
-		-- Для шрифта 14 оставляем в среднем 7,5 пикселя на символ.
-		local limit = math.floor( linkStateWidth / 7.5 )
-		if RPL.CharLen( stateText .. sep .. overflow ) > limit then
-			if string.sub( stateText, 1, #RPL.L.diffPrefix ) == RPL.L.diffPrefix then
-				stateText = string.sub( stateText, #RPL.L.diffPrefix + 1 )
-			end
-			if RPL.CharLen( stateText .. sep .. overflow ) > limit then
-				overflow = "без места: " .. #m.overflow
-			end
-		end
-		stateText = stateText .. sep .. overflow
-	end
-	RenderLinkState( stateText )
-	local canUpdate = saved and differs and st.kind ~= "none"
+	local canUpdate = saved and m.badge and st.kind ~= "none"
 	local canSave = not saved
 	-- Только название ограничено кнопками верхней строки.
 	local P = RPL.Px
@@ -698,7 +602,7 @@ function V.RenderBadge( st, m )
 	elseif st.kind ~= "none" then
 		if not m.f then
 			state = "BAD"
-		elseif m.badge or V.DiffSummary( m.f, st ) ~= nil then
+		elseif m.badge then
 			state = "WARN"
 		else
 			state = "OK"
@@ -727,7 +631,6 @@ local function SetWindowWidth( cols )
 	-- в отряде окно чуть шире: в нижнем ряду слева «Пригласить всех» и «Расставить»,
 	-- справа готовность и роли — им нужно не пересекаться
 	local w = math.max( P( cols > 1 and 540 or 470 ), 2 * P( 14 ) + P( ( cols - 1 ) * 214 ) + P( 206 ) )
-	linkStateWidth = w - 2 * ( P( 14 ) + P( 12 ) )
 	local p = ui.window:GetPlacementPlain()
 	p.sizeX = w
 	local screen = common.GetPosConverterParams()
