@@ -529,7 +529,8 @@ clickSlot( slot.KickButton, "rpl_kick" )
 react( "rpl_dialog_ok" )
 local rec = Store.Get( id )
 check( #rec.members == 2 and not rec.loot and #rec.assist == 0, "с игроком удаляются его сохранённые роли" )
-check( groups[ 1 ].count.val.value == "2/6" and slot.NameText.val.value == "" and groups[ 1 ].slots[ 3 ].NameText.val.value == "Дорн", "после удаления середина свободна, третье место не сдвинулось" )
+check( groups[ 1 ].count.val.value == "2/6" and slot.NameText.val.value == "Дорн" and groups[ 1 ].slots[ 3 ].NameText.val.value == "", "после удаления третье место сдвинулось на второе" )
+slot = groups[ 1 ].slots[ 3 ]
 check( slot.RetryButton.visible and not slot.KickButton.visible and STATE.groups[ 1 ][ 2 ] == "Тарвин", "действующий участник остался в отряде" )
 clickSlot( slot.SlotButton, "rpl_slot" )
 check( FIND( "NameEditBox" ).visible and TEXT( "NameLabel" ) == "Ник игрока" and TEXT( "ConfirmButton" ) == "Добавить", "клик по ячейке открывает ввод" )
@@ -538,7 +539,7 @@ check( RPL.dialog and #rec.members == 2, "короткий ник отклонё
 submit( "Дорн" )
 check( RPL.dialog and TEXT( "DialogHint" ) == "Игрок уже в составе", "дубль отклонён" )
 submit( "  Замена  " )
-check( not RPL.dialog and Store.MemberAt( rec, 1, 2 ).n == "Замена", "Enter записывает ник точно на второе место" )
+check( not RPL.dialog and Store.MemberAt( rec, 1, 3 ).n == "Замена", "Enter добавляет игрока после оставшихся" )
 local last = groups[ 4 ].slots[ 6 ]
 clickSlot( last.RetryButton, "rpl_retry" )
 react( "NameEdit_esc" )
@@ -550,7 +551,7 @@ submit( "Финал" )
 Store.Load()
 react( "rpl_tab_saved" )
 openCard()
-check( Store.MemberAt( Store.Get( id ), 4, 6 ).n == "Финал" and groups[ 4 ].count.val.value == "1/6" and last.NameText.val.value == "Финал", "после чтения настроек занято шестое место четвёртой группы" )
+check( Store.MemberAt( Store.Get( id ), 4, 1 ).n == "Финал" and groups[ 4 ].count.val.value == "1/6" and groups[ 4 ].slots[ 1 ].NameText.val.value == "Финал", "клик на шестом месте пустой группы добавляет без пропусков" )
 check( #INVITES == 0 and STATE.groups[ 1 ][ 2 ] == "Тарвин", "правка не зовёт и не исключает из игры" )
 react( "rpl_tab_quick" )
 check( not last.KickButton.visible and not groups[ 4 ].slots[ 1 ].RetryButton.visible, "на вкладке быстрого сбора редактирования нет" )
@@ -563,12 +564,12 @@ LEAVE() second( 3 )
 openCard()
 clickSlot( groups[ 2 ].slots[ 5 ].SlotButton, "rpl_slot" )
 submit( "Резерв" )
-check( Store.MemberAt( Store.Get( id ), 2, 5 ).n == "Резерв" and #INVITES == 0, "доступно вне отряда" )
+check( Store.MemberAt( Store.Get( id ), 2, 1 ).n == "Резерв" and #INVITES == 0, "доступно вне отряда" )
 
 local original = Store.Get( id )
-local added = Store.EditMember( id, 2, 1, nil, "Player" )
-check( added and not Store.EditMember( id, 2, 2, nil, "player" ), "повтор ника с другим регистром отклонён" )
-check( not Store.EditMember( id, 2, 1, "Другой", nil ) and Store.MemberAt( original, 2, 1 ).n == "Player", "устаревшее подтверждение не удалит замену" )
+local added = Store.EditMember( id, 2, 2, nil, "Player" )
+check( added and not Store.EditMember( id, 2, 3, nil, "player" ), "повтор ника с другим регистром отклонён" )
+check( not Store.EditMember( id, 2, 2, "Другой", nil ) and Store.MemberAt( original, 2, 2 ).n == "Player", "устаревшее подтверждение не удалит замену" )
 check( Store.EditMember( id, 1, 1, ME ) and not original.leader, "удаление лидера очищает сохранённую корону" )
 check( not Store.EditMember( id, 5, 1, nil, "Игрок" ), "места вне сетки недоступны" )
 
@@ -742,7 +743,7 @@ clickSlot( RPL.View.ui.groups[ 2 ].slots[ 2 ].KickButton, "rpl_kick" )
 react( "rpl_dialog_ok" )
 react( "rpl_tab_current" )
 check( #Store.Get( compact ).members == 2 and not RPL.model.badge and not FIND( "UpdateButton" ).visible,
-	"пустая ячейка в середине сохранённой группы не требует обновления" )
+	"удаление из середины сохранённой группы не требует обновления" )
 
 Store.SetLoot( compact, RPL.st.lootScheme == "GROUP" and "MASTER" or "GROUP", RPL.st.lootQuality )
 RPL.Refresh()
@@ -751,6 +752,18 @@ check( RPL.model.badge and not FIND( "UpdateButton" ).visible and not FIND( "Sav
 SET( "small", { { "Ульма", ME } } )
 RPL.Refresh()
 check( FIND( "UpdateButton" ).visible, "реальное изменение порядка можно сохранить даже при отличиях дележа" )
+
+local old = F( 0, "", "small", { { ME }, { "Телепорт", "ЛавандаМира" } }, {}, nil, "GROUP", "GOODS" )
+old.members[ 3 ].s = 3
+local oldId = Store.Add( old, "С пробелом" )
+Store.Load()
+SET( "small", { { ME }, { "Телепорт", "ЛавандаМира" } } )
+RPL.link = oldId
+RPL.Refresh()
+local fixed = Store.Get( oldId )
+check( Store.MemberAt( fixed, 2, 2 ) and Store.MemberAt( fixed, 2, 2 ).n == "ЛавандаМира"
+	and not Store.MemberAt( fixed, 2, 3 ) and not FIND( "UpdateButton" ).visible and not FIND( "SaveAsNewButton" ).visible,
+	"старая запись без повторного сохранения совпадает с текущим порядком при другом дележе" )
 
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )

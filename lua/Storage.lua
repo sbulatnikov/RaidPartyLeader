@@ -26,6 +26,20 @@ local function Save()
 	if data then userMods.SetAvatarConfigSection( SECTION, data ) end
 end
 
+-- Как в живом отряде, внутри группы места идут подряд.
+-- Порядок записей в members может отличаться от порядка мест.
+local function CompactSlots( f )
+	local groups = {}
+	for _, t in ipairs( f.members or {} ) do
+		groups[ t.g ] = groups[ t.g ] or {}
+		table.insert( groups[ t.g ], t )
+	end
+	for _, group in pairs( groups ) do
+		table.sort( group, function( a, b ) return a.s < b.s end )
+		for k, t in ipairs( group ) do t.s = k end
+	end
+end
+
 function Store.Load()
 	local d = userMods.GetAvatarConfigSection( SECTION )
 	-- Ожидаем: у нового персонажа секции ещё нет (nil) — начинаем с пустой
@@ -33,6 +47,7 @@ function Store.Load()
 	data.version = data.version or 1
 	data.nextId = data.nextId or 1
 	data.list = data.list or {}
+	for _, f in ipairs( data.list ) do CompactSlots( f ) end
 	data.autoRetry = nil -- автоповтора больше нет (до 0.9.8)
 	data.classes = data.classes or {}
 end
@@ -145,6 +160,7 @@ function Store.EditMember( id, g, k, oldName, name )
 		end
 		table.insert( f.members, { n = name, g = g, s = k } )
 	end
+	CompactSlots( f )
 	Save()
 	return true
 end
