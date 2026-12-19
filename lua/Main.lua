@@ -10,7 +10,7 @@ RPL.link = nil           -- с чем связан текущий состав: 
 RPL.detailId = nil
 RPL.order = {}           -- визуальный порядок внутри группы: [ник] = число
 RPL.asm = nil            -- сбор: { active, roles = {}, convertAt, raidSince, lootTry, rolesManual, lootManual }
-RPL.placing = 0          -- сколько секунд ещё расставлять по местам
+RPL.placing = 0          -- оставшееся время без прогресса
 RPL.readyShow = false    -- показывать ли на карточках результат проверки готовности
 RPL.dialog = nil         -- { mode, id, g, k, oldName }
 RPL.savedDirty = true
@@ -29,37 +29,39 @@ local firstTurn = 0 -- сбор отряда вне группы: кого по 
 --------------------------------------------------------------------------------
 local pace = { waiting = false, untilTick = 0 }
 
--- Событие о готовности или здоровье не подтверждает перенос. Повторный
--- обмен той же пары до обновления состава отменил бы первый обмен.
-local pendingMove
-
-local function MovePending( st )
-	local op = pendingMove
-	if not op then return false end
+-- Считаем время без прогресса, а не общую длительность расстановки.
+local PLACE_IDLE = 30
+local moves = {}
+local function WaitingForMove( op, st )
 	local a = st.byName[ op.a ]
-	local b = op.b and st.byName[ op.b ]
-	local waiting = a and a.uid == op.uid and RPL.IsRaidKind( st.kind ) and st.canManage
-	if waiting and op.b then
-		waiting = b and b.uid == op.other
-		if waiting and op.from == op.to then
-			waiting = a.g == op.from and b.g == op.from and ( a.s < b.s ) == op.before
-		elseif waiting then
-			waiting = a.g == op.from and b.g == op.to
-		end
-	elseif waiting then
-		waiting = a.g == op.from
+	if not a or a.uid ~= op.uid then return false end
+	if not op.b then return a.g == op.from end
+	local b = st.byName[ op.b ]
+	if not b or b.uid ~= op.other then return false end
+	if op.from == op.to then
+		return a.g == op.from and b.g == op.from and ( a.s < b.s ) == op.before
 	end
-	if waiting and RPL.tick < op.expires then return true end
-	-- Ожидаем: сервер не подтвердил действие — останавливаем расстановку,
-	-- чтобы не менять ту же пару по кругу. Кнопка остаётся доступна.
-	if waiting then RPL.placing = 0 end
-	pendingMove = nil
-	pace.waiting = false
-	return false
+	return a.g == op.from and b.g == op.to
+end
+
+local function CheckMoves( st )
+	local waiting = false
+	for i = #moves, 1, -1 do
+		local op = moves[ i ]
+		if ( RPL.placing == 0 and RPL.tick - op.tick >= 5 ) or not WaitingForMove( op, st ) then
+			table.remove( moves, i )
+			pace.waiting = false
+			if RPL.placing > 0 then RPL.placing = PLACE_IDLE end
+		elseif RPL.tick == op.tick then
+			waiting = true
+		end
+	end
+	return waiting
 end
 
 local function CanAct()
-	if MovePending( RPL.st ) then return false end
+	if CheckMoves( RPL.st ) then return false end
+	if RPL.placing > 0 then return true end
 	return not pace.waiting or RPL.tick >= pace.untilTick
 end
 
@@ -90,11 +92,15 @@ local function SyncAssembly( st, f )
 	-- расставляем по местам; роли и дележ выставят RoleStep / LootStep
 	local kindReady = not f or f.kind == st.kind
 	if left == 0 and kindReady and asm.active then
-		asm.active = false
+		if RPL.IsRaidKind( st.kind ) and not st.meEntry then return end
 		local m = V.BuildCurrent( st )
 		local off = #m.misplaced + #m.misordered
-		if off > 0 and st.canManage and RPL.IsRaidKind( st.kind ) then
-			RPL.placing = 30
+		-- Последний участник может появиться раньше прав управления.
+		-- До подтверждения прав оставляем сбор активным, приглашений здесь нет.
+		if off > 0 and not st.canManage then return end
+		asm.active = false
+		if off > 0 and RPL.IsRaidKind( st.kind ) then
+			RPL.placing = PLACE_IDLE
 			RPL.Trace( RPL.L.toastAssembledPlace )
 		else
 			RPL.Trace( RPL.L.toastAssembled )
@@ -202,7 +208,7 @@ local function ResetLink()
 	RPL.asm = nil
 	firstTurn = 0
 	RPL.placing = 0
-	pendingMove = nil
+	moves = {}
 	RPL.order = {}
 	RPL.sel = nil
 end
@@ -253,6 +259,7 @@ function RPL.Refresh()
 	prevKind = st.kind
 	V.Render()
 	-- одна автоматическая операция за раз
+	if RPL.placing > 0 and ( not RPL.IsRaidKind( st.kind ) or not st.meEntry ) then return end
 	if CanAct() then
 		local acted = false
 		if RPL.placing > 0 then
@@ -357,7 +364,7 @@ local function Assemble( key, fresh )
 	-- Ожидаем: вне группы, а в формировании только мы сами — звать некого, сбор не начинаем
 	-- (иначе он висел бы «идёт сбор» без конца)
 	if st.kind == "none" and #Missing( st, f ) == 0 then return end
-	if RPL.link ~= key then firstTurn = 0 end
+	if RPL.link ~= key then firstTurn, RPL.placing, moves = 0, 0, {} end
 	if RPL.link ~= key or fresh then
 		RPL.order = {}
 		RPL.asm = nil
@@ -373,14 +380,32 @@ end
 --------------------------------------------------------------------------------
 -- Расстановка
 --------------------------------------------------------------------------------
+-- Если событие опоздало, дважды проверяем реальные места без повторной команды.
+local function CheckSoon( op, delay )
+	common.DelayedCall( delay, function()
+		if #moves > 0 and moves[ #moves ] == op and RPL.placing > 0 then RPL.Refresh() end
+	end )
+end
+
 local function PlaceMember( st, a, to, b )
+	-- Не трогаем участников незавершённой операции. При переносе меняется
+	-- вместимость групп, поэтому в эти группы пока не переносим других.
+	for _, op in ipairs( moves ) do
+		if a.name == op.a or a.name == op.b or ( b and ( b.name == op.a or b.name == op.b ) ) then return false end
+		if not op.b and ( a.g == op.from or a.g == op.to or to == op.from or to == op.to ) then return false end
+	end
 	if b then
 		if not G.Swap( st, a, b ) then return false end
 	elseif not G.Move( st, a, to ) then
 		return false
 	end
-	pendingMove = { a = a.name, uid = a.uid, from = a.g, to = to,
-		b = b and b.name, other = b and b.uid, before = b and a.s < b.s, expires = RPL.tick + 5 }
+	local op = { a = a.name, uid = a.uid, from = a.g, to = to,
+		b = b and b.name, other = b and b.uid, before = b and a.s < b.s, tick = RPL.tick }
+	moves[ #moves + 1 ] = op
+	if RPL.placing > 0 then
+		CheckSoon( op, 150 )
+		CheckSoon( op, 400 )
+	end
 	return true
 end
 
@@ -392,7 +417,7 @@ end
 PlaceStep = function( only )
 	local st, m = RPL.st, RPL.model
 	if not st or not m or not st.canManage or not RPL.IsRaidKind( st.kind ) then return false end
-	if MovePending( st ) then return false end
+	if only and CheckMoves( st ) then return false end
 	local target = m.target
 	-- Сначала взаимный обмен: не освобождаем группу, если игроки
 	-- могут сразу занять места друг друга.
@@ -422,7 +447,7 @@ PlaceStep = function( only )
 		end
 	end
 	-- все в своих группах — восстанавливаем порядок внутри групп
-	if #m.misplaced == 0 or only then
+	if #m.misplaced == 0 or only or #moves > 0 then
 		for _, e in ipairs( m.misordered ) do
 			if ( not only or only.name == e.name ) and e.orderSwap
 				and PlaceMember( st, e, e.g, e.orderSwap ) then
@@ -764,7 +789,11 @@ local function OnInviteAll()
 end
 
 local function OnPlaceAll()
-	RPL.placing = 30 -- секунд на всю расстановку; шаги идут по одному
+	-- После долгого молчания сервера повтор разрешён только по команде игрока.
+	for i = #moves, 1, -1 do
+		if RPL.tick - moves[ i ].tick >= 5 then table.remove( moves, i ) end
+	end
+	RPL.placing = PLACE_IDLE
 	Deselect()
 	RPL.Refresh()
 end
@@ -1171,6 +1200,7 @@ local function OnSecond()
 	if RPL.placing > 0 then
 		RPL.placing = RPL.placing - 1
 		local left = RPL.model and ( #RPL.model.misplaced + #RPL.model.misordered ) or 0
+		if RPL.placing == 0 then moves = {} end
 		if RPL.placing == 0 and left > 0 then
 			RPL.Warn( "не всех удалось расставить:", left )
 		end

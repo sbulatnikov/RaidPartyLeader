@@ -636,10 +636,57 @@ one[ 2 ], one[ 3 ] = one[ 3 ], one[ 2 ]
 local attempts = 0
 raid.SwapMembers = function() attempts = attempts + 1 end
 react( "rpl_place_all", "PlaceAllButton" ) second( 7 )
-check( attempts == 1 and RPL.placing == 0 and FIND( "PlaceAllButton" ).visible, "без подтверждения нет повторов" )
+check( attempts == 1 and RPL.placing > 0 and FIND( "PlaceAllButton" ).visible, "без подтверждения нет повторов" )
 raid.SwapMembers = swap
 react( "rpl_place_all", "PlaceAllButton" ) second()
 check( same( STATE.groups, G12 ), "расстановку можно запустить снова" )
+
+-- Сбор завершён, один обмен задержался. Вторая группа независима.
+SET( "small", G12 )
+local function scramble( g, x, y )
+	local group = STATE.groups[ g ]
+	group[ x ], group[ y ] = group[ y ], group[ x ]
+end
+scramble( 1, 2, 3 )
+scramble( 2, 4, 5 )
+local held, calls = nil, 0
+raid.SwapMembers = function( a, b )
+	calls = calls + 1
+	if not held then held = { a, b } else swap( a, b ) end
+end
+RPL.link = layout
+rmb( true )
+second( 6 )
+check( calls == 2 and STATE.groups[ 2 ][ 4 ] == G12[ 2 ][ 4 ], "задержка одного обмена не блокирует вторую группу" )
+raid.SwapMembers = swap
+if held then swap( held[ 1 ], held[ 2 ] ) end
+EVENTS.EVENT_RAID_CHANGED( {} )
+check( same( STATE.groups, G12 ) and RPL.placing == 0, "запоздавший обмен завершил расстановку без повтора" )
+
+-- Сервер применяет операции, но события состава запаздывают.
+SET( "small", G12 )
+scramble( 1, 2, 3 )
+scramble( 2, 4, 5 )
+react( "rpl_place_all", "PlaceAllButton" )
+AdvanceDelay( 500 )
+check( same( STATE.groups, G12 ), "места проверяются без ожидания секундного таймера" )
+second( 3 )
+
+-- Десять подтверждённых шагов с интервалом 4 секунды.
+SET( "small", G12 )
+for g = 1, 2 do
+	for k = 1, 5 do scramble( g, k, k + 1 ) end
+end
+local slow = {}
+raid.SwapMembers = function( a, b ) slow[ #slow + 1 ] = { a, b } end
+react( "rpl_place_all", "PlaceAllButton" )
+for n = 1, 10 do
+	second( 4 )
+	if slow[ n ] then swap( slow[ n ][ 1 ], slow[ n ][ 2 ] ) end
+	EVENTS.EVENT_RAID_CHANGED( {} )
+end
+raid.SwapMembers = swap
+check( same( STATE.groups, G12 ) and #slow == 10, "успешная расстановка не обрывается через 30 секунд" )
 
 -- При переключении карточки под курсором появляется вторая кнопка.
 -- Обе кнопки находятся в одной области, отпускание не должно запускать сбор.
@@ -659,6 +706,51 @@ check( #INVITES == 20, "смена виджета при отпускании н
 react( "rpl_invite_all", "InviteAllButton", { active = true } )
 react( "rpl_invite_all", "InviteAllButton", { active = false } )
 check( #INVITES == 30, "ещё одно нажатие в том же кадре сразу отправляет приглашения" )
+
+-- Последний вошёл до подтверждения прав лидера.
+SET( "small", G12, "Вельмира" )
+scramble( 1, 2, 3 )
+EVENTS.EVENT_RAID_CHANGED( {} )
+check( not same( STATE.groups, G12 ) and not FIND( "UpdateButton" ).visible, "до получения прав не предлагаем записать промежуточные места" )
+STATE.leader = ME
+EVENTS.EVENT_RAID_LEADER_CHANGED( {} )
+check( same( STATE.groups, G12 ) and #INVITES == 30, "при получении прав расстановка стартует сразу и без дозывов" )
+
+-- Ушёл единственный игрок первой группы, игра сдвинула вторую на её место.
+LEAVE() second( 3 )
+local compact = Store.Add( F( 0, "", "small", { { "Тарвин" }, { ME, "Дорн", "Ульма" } } ), "После выхода" )
+SET( "small", { { "Тарвин" }, { ME, "Дорн", "Ульма" } } )
+RPL.link = compact
+second()
+SET( "small", { { ME, "Дорн", "Ульма" } } )
+EVENTS.EVENT_RAID_MEMBER_REMOVED( {} )
+react( "rpl_tab_saved" )
+openCard()
+clickSlot( RPL.View.ui.groups[ 1 ].slots[ 1 ].KickButton, "rpl_kick" )
+react( "rpl_dialog_ok" )
+react( "rpl_tab_current" )
+check( #Store.Get( compact ).members == 3 and Store.Get( compact ).members[ 1 ].g == 2, "в сохранённом остались исходные ячейки второй группы" )
+check( not RPL.model.badge and not FIND( "UpdateButton" ).visible and not FIND( "SaveAsNewButton" ).visible,
+	"после удаления ушедшего пустая группа не считается изменением" )
+check( #RPL.model.misplaced == 0 and #INVITES == 30, "не переносим в несуществующую группу и не приглашаем повторно" )
+
+SET( "small", { { ME, "Ульма" } } )
+EVENTS.EVENT_RAID_MEMBER_REMOVED( {} )
+react( "rpl_tab_saved" )
+openCard()
+clickSlot( RPL.View.ui.groups[ 2 ].slots[ 2 ].KickButton, "rpl_kick" )
+react( "rpl_dialog_ok" )
+react( "rpl_tab_current" )
+check( #Store.Get( compact ).members == 2 and not RPL.model.badge and not FIND( "UpdateButton" ).visible,
+	"пустая ячейка в середине сохранённой группы не требует обновления" )
+
+Store.SetLoot( compact, RPL.st.lootScheme == "GROUP" and "MASTER" or "GROUP", RPL.st.lootQuality )
+RPL.Refresh()
+check( RPL.model.badge and not FIND( "UpdateButton" ).visible and not FIND( "SaveAsNewButton" ).visible,
+	"разница только в дележе видна на индикаторе, но не требует перезаписи состава" )
+SET( "small", { { "Ульма", ME } } )
+RPL.Refresh()
+check( FIND( "UpdateButton" ).visible, "реальное изменение порядка можно сохранить даже при отличиях дележа" )
 
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )

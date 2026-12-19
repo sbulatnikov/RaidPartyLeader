@@ -47,7 +47,19 @@ end
 function V.Target( f )
 	local t = {}
 	if f then
-		for _, m in ipairs( f.members or {} ) do t[ m.n ] = m end
+		-- Игра нумерует непустые группы подряд. В карточке сохраняем
+		-- исходные ячейки, а для расстановки пропускаем пустые группы.
+		local index, n = {}, 0
+		for _, m in ipairs( f.members or {} ) do index[ m.g ] = true end
+		for g = 1, RPL.KindGroups( f.kind ) do
+			if index[ g ] then
+				n = n + 1
+				index[ g ] = n
+			end
+		end
+		for _, m in ipairs( f.members or {} ) do
+			t[ m.n ] = { n = m.n, g = index[ m.g ] or m.g, s = m.s }
+		end
 	end
 	return t
 end
@@ -76,6 +88,7 @@ function V.BuildCurrent( st )
 	for g = 1, ng do m.groups[ g ] = {} end
 	for _, e in ipairs( st.list ) do
 		local t = target[ e.name ]
+		e.misordered, e.orderSwap = nil, nil
 		e.misplaced = ( t and RPL.IsRaidKind( st.kind ) and t.g ~= e.g ) and true or false
 		if e.misplaced then table.insert( m.misplaced, e ) end
 		-- «не из состава»: в связанном формировании его нет. Аддон таких не трогает, только помечает
@@ -88,7 +101,7 @@ function V.BuildCurrent( st )
 	if f and ( assembling or st.kind ~= "none" ) then
 		for _, t in ipairs( f.members or {} ) do
 			if t.n ~= st.me and not st.byName[ t.n ] then
-				local p = { name = t.n, pending = true, g = t.g, s = t.s, cls = RPL.Store.GetClass( t.n ) }
+				local p = { name = t.n, pending = true, g = target[ t.n ].g, s = t.s, cls = RPL.Store.GetClass( t.n ) }
 				table.insert( m.pending, p )
 				m.badge = true
 			end
@@ -132,7 +145,9 @@ function V.BuildCurrent( st )
 			end
 		end
 	end
-	m.badge = m.badge or #m.misplaced > 0 or #m.misordered > 0 or V.Differs( f, st )
+	local differs, lootOnly = V.Differs( f, st, target )
+	m.lineupChanged = m.badge or #m.misplaced > 0 or #m.misordered > 0 or ( differs and not lootOnly )
+	m.badge = m.lineupChanged or differs
 	return m
 end
 
@@ -164,17 +179,16 @@ function V.BuildDetail( f, st )
 end
 
 -- Отличается ли текущий состав от сохранённого (состав, группы, роли, тип)
-function V.Differs( f, st )
+function V.Differs( f, st, target )
 	if not f then return false end
 	if f.kind ~= st.kind then return true end
-	if f.lootScheme and st.lootScheme and f.lootScheme ~= st.lootScheme then return true end
-	if f.lootQuality and st.lootQuality and f.lootQuality ~= st.lootQuality then return true end
 	local raidKind = RPL.IsRaidKind( st.kind )
+	target = target or V.Target( f )
 	local count = 0
 	for _, t in ipairs( f.members or {} ) do
 		local e = st.byName[ t.n ]
 		if not e then return true end
-		if raidKind and e.g ~= t.g then return true end
+		if raidKind and e.g ~= target[ t.n ].g then return true end
 		count = count + 1
 	end
 	if count ~= ( st.ownCount or #st.list ) then return true end
@@ -185,6 +199,10 @@ function V.Differs( f, st )
 			if ( e.loot and true or false ) ~= ( f.loot == e.name ) then return true end
 		end
 	end
+	-- Только настройки добычи меняют индикатор. Их можно править в карточке
+	-- отдельно, без перезаписи состава и пустых ячеек.
+	if f.lootScheme and st.lootScheme and f.lootScheme ~= st.lootScheme then return true, true end
+	if f.lootQuality and st.lootQuality and f.lootQuality ~= st.lootQuality then return true, true end
 	return false
 end
 
@@ -403,7 +421,9 @@ local function RenderCurrent()
 	local title = ( saved and f.name ) or ( quick and RPL.F( RPL.L.linkQuick, f.name ) )
 		or ( raidKind and RPL.L.currentRaid or RPL.L.currentParty )
 	RPL.SetText( RPL.W( "LinkTitle" ), title )
-	local canUpdate = saved and m.badge and st.kind ~= "none"
+	local arranging = ( RPL.placing > 0 or ( RPL.asm and RPL.asm.active and #m.pending == 0 ) )
+		and ( #m.misplaced > 0 or #m.misordered > 0 )
+	local canUpdate = saved and m.lineupChanged and st.kind ~= "none" and not arranging
 	local canSave = not saved
 	-- Только название ограничено кнопками верхней строки.
 	local P = RPL.Px
