@@ -271,9 +271,20 @@ local function EnsureAsm()
 	return RPL.asm
 end
 
+-- Плюс, ввод имени и общий дозов могут сработать до обновления состава.
+-- После превращения группы приглашение в отряд уже отдельное.
+local recentInvites = {}
+local INVITE_GAP_MS = 2000
+
 function RPL.InviteNow( name )
+	local key = ( raid.IsExist() and "raid:" or "party:" ) .. RPL.Lower( name )
+	local now = common.GetAbsTimeMs()
+	local last = recentInvites[ key ]
+	if last and now >= last and now - last < INVITE_GAP_MS then return false end
+	recentInvites[ key ] = now
 	G.Invite( name ) -- в отряд, если он есть, иначе в группу
 	RPL.Log( "приглашение:", name ) --@debug
+	return true
 end
 
 -- Недостающие участники формирования в порядке мест: группа, затем место
@@ -723,7 +734,7 @@ local function OnInvite()
 		RPL.Trace( RPL.L.toastNick )
 		return
 	end
-	G.Invite( name )
+	if not RPL.InviteNow( name ) then return end
 	edit:SetText( RPL.WS( "" ) )
 	RPL.Trace( RPL.F( RPL.L.toastInvited, name ) )
 end
@@ -1090,6 +1101,12 @@ end
 local crossDumpAt = nil
 --@end
 local function OnSecond()
+	if next( recentInvites ) then
+		local now = common.GetAbsTimeMs()
+		for key, t in pairs( recentInvites ) do
+			if now < t or now - t >= INVITE_GAP_MS then recentInvites[ key ] = nil end
+		end
+	end
 	RPL.tick = RPL.tick + 1
 	--@debug
 	if crossDumpAt and RPL.tick >= crossDumpAt then

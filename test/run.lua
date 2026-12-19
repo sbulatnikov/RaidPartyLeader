@@ -375,5 +375,26 @@ SET( "raid", { { ME, "Вельмира" } }, "Вельмира" ) second( 8 )
 STATE.leader = ME second()
 check( #INVITES == 1, "после истечения ожидания прав приглашения не уходят" )
 
+LEAVE() second( 3 )
+INVITES = {}
+react( "rpl_tab_quick" )
+react( "rpl_start_invite", "StartInviteButton" )
+SET( "raid", { { ME, "Вельмира" } } ) RPL.Refresh()
+local retry = ui.groups[ 1 ].slots[ 3 ].RetryButton
+react( "rpl_retry", "RetryButton", { widget = retry, active = true } )
+react( "rpl_retry", "RetryButton", { widget = retry, active = false } )
+check( #INVITES == 2 and INVITES[ 2 ].to == "Ксаэль", "нажатие и отпускание плюса дают один вызов" )
+FIND( "InviteNameEdit" ):SetText( userMods.ToWString( "Лиорана" ) )
+react( "rpl_invite", "InviteButton" )
+second()
+local unique = {}
+for _, inv in ipairs( INVITES ) do unique[ inv.to ] = ( unique[ inv.to ] or 0 ) + 1 end
+check( #INVITES == 23 and unique[ "Ксаэль" ] == 1 and unique[ "Лиорана" ] == 1, "дозов не повторяет плюс и приглашение по нику" )
+react( "rpl_invite_all", "InviteAllButton" )
+check( #INVITES == 23, "кнопка сразу после таймера не дублирует приглашения" )
+second( 3 )
+react( "rpl_retry", "RetryButton", { widget = retry } )
+check( #INVITES == 24 and INVITES[ 24 ].to == "Ксаэль", "через три секунды можно снова позвать вручную" )
+
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )
