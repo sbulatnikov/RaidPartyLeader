@@ -483,5 +483,16 @@ STATE.leader = ME
 rmb( true )
 check( RPL.link == Store.QUICK and #INVITES == 2 and INVITES[ 1 ].to == "Ульма" and INVITES[ 2 ].to == "Дорн", "после перезахода и передачи короны собирается прежний снимок" )
 
+-- Несколько событий в одном кадре, без тика таймера между ними.
+react( "rpl_toggle" )
+EVENTS.EVENT_RAID_CHANGED( {} )
+ACCEPT( "Ульма" )
+EVENTS.EVENT_RAID_MEMBER_ADDED( {} )
+check( RPL.st.byName[ "Ульма" ] and TEXT( "InviteAllButton" ) == "Пригласить всех · 1", "вступление сразу изменило счётчик приглашений" )
+SET( "raid", { { ME, "Тарвин" } } )
+EVENTS.EVENT_RAID_MEMBER_REMOVED( {} )
+check( not RPL.st.byName[ "Ульма" ] and TEXT( "InviteAllButton" ) == "Пригласить всех · 2", "выход в том же кадре сразу вернул счётчик" )
+check( #INVITES == 2, "события состава не отправляют приглашения" )
+
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )

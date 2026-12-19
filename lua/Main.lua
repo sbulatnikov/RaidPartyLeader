@@ -881,7 +881,7 @@ local function OnQuickAssemble()
 end
 
 local function OnRmb( params )
-	-- Вступление и передача лидерства могут попасть под ограничение частоты OnChanged.
+	-- При клике читаем состав и права, даже если событие ещё не пришло.
 	RPL.Refresh()
 	if RPL.Shift( params ) then OnQuickAssemble() else OnSnapshot() end
 	RPL.Refresh()
@@ -1113,15 +1113,8 @@ local function ProbeEvent( name )
 end
 --@end
 
--- События отряда приходят пачками (MEMBER_CHANGED — на любое изменение участника),
--- поэтому по событиям обновляемся не чаще раза в 0,3 с; остальное догонит секундный таймер.
-local lastEventRefresh = 0
-
 local function OnChanged()
 	pace.waiting = false -- сервер ответил: можно следующую операцию
-	local now = common.GetAbsTimeMs()
-	if now - lastEventRefresh < 300 then return end
-	lastEventRefresh = now
 	RPL.Refresh()
 end
 
