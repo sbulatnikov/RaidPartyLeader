@@ -24,9 +24,11 @@ local VAR_NORMAL, VAR_SELECTED, VAR_MISPLACED, VAR_EMPTY, VAR_TARGET = 0, 1, 2, 
 function V.Init()
 	ui.window = RPL.W( "RPLWindow" )
 	ui.groupsPanel = RPL.W( "Groups" )
+	ui.groupsPanel:SetClipContent( true )
 	ui.groups = {}
 	for g = 1, 4 do
 		local gw = RPL.Child( ui.groupsPanel, "Group" .. g )
+		gw:SetClipContent( true )
 		local header = RPL.Child( gw, "GroupHeader" )
 		local grp = { w = gw, header = header, count = RPL.Child( header, "GroupCount" ), slots = {} }
 		for k = 1, RPL.GROUP_SIZE do
@@ -519,7 +521,7 @@ local function RenderCurrent()
 		RPL.Show( RPL.W( n ), inRaid )
 	end
 	-- лидеру помощник не нужен: у него и так все права.
-	-- «Лидер — ответственный за добычу» = снять ответственного: тогда добычу распределяет лидер.
+	-- «Передать лидерство ответственный за добычу» = снять ответственного: тогда добычу распределяет лидер.
 	local otherLoot = false
 	for _, e in ipairs( st.list ) do
 		if e.loot and not e.leader then otherLoot = true end
@@ -697,7 +699,18 @@ end
 -- Группы растягиваются на всю ширину (в прототипе grid repeat(cols, 1fr)), поэтому
 -- в узком окне группа шире 206 и правые края групп совпадают с кнопками над ними.
 local currentCols = nil
+function V.ConfirmLeader( name )
+	local status = RPL.W( "ConfirmStatus" )
+	RPL.Show( RPL.W( "TitleText" ), not name )
+	RPL.Show( RPL.W( "ModeChip" ), not name )
+	RPL.SetText( status, name and ( "Передать лидерство " .. name .. "? Нажмите ещё раз." ) or "" )
+	RPL.Show( status, name ~= nil )
+end
+
 local function SetWindowWidth( cols )
+	-- LibDnD до завершения перетаскивания возвращает размер на момент захвата.
+	local drag = DnD.Dragging and DnD.Widgets[ DnD.Dragging ]
+	if drag and drag.wtMovable == ui.window then return end
 	if cols == currentCols then return end
 	currentCols = cols
 	local P = RPL.Px
@@ -706,10 +719,16 @@ local function SetWindowWidth( cols )
 	local w = math.max( P( cols > 1 and 540 or 470 ), 2 * P( 14 ) + P( ( cols - 1 ) * 214 ) + P( 206 ) )
 	local p = ui.window:GetPlacementPlain()
 	p.sizeX = w
+	local screen = common.GetPosConverterParams()
+	p.posX = math.max( 0, math.min( p.posX, math.floor( screen.fullVirtualSizeX - w ) ) )
 	ui.window:SetPlacementPlain( p )
+	local status = RPL.W( "ConfirmStatus" )
+	local sp = status:GetPlacementPlain()
+	sp.posX, sp.sizeX = P( 30 ), w - P( 74 )
+	status:SetPlacementPlain( sp )
 	local gap = P( 8 )
 	local gw = math.floor( ( w - 2 * P( 14 ) - ( cols - 1 ) * gap ) / cols )
-	for g = 1, 4 do
+	for g = 1, cols do
 		local gp = ui.groups[ g ].w:GetPlacementPlain()
 		gp.posX = ( g - 1 ) * ( gw + gap )
 		gp.sizeX = gw

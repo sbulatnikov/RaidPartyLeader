@@ -283,6 +283,9 @@ check( REACTIONS.rpl_bell == nil and toast() == "", "нет уведомлени
 RPL.sel = "Тарвин"
 react( "rpl_leader" )
 check( string.find( TEXT( "ConfirmStatus" ), "ещё раз", 1, true ) and STATE.leader == ME, "первое нажатие: подтверждение в окне" )
+local status = FIND( "ConfirmStatus" )
+check( status.visible and not FIND( "ModeChip" ).visible and not FIND( "TitleText" ).visible
+	and status.pl.posX + status.pl.sizeX <= FIND( "RPLWindow" ).pl.sizeX - RPL.Px( 40 ), "подтверждение помещается до крестика" )
 RPL.sel = "Тарвин" react( "rpl_leader" )
 check( STATE.leader == "Тарвин" and TEXT( "ConfirmStatus" ) == "", "второе нажатие передаёт лидерство и убирает подтверждение" )
 STATE.leader = ME second()
@@ -319,6 +322,21 @@ check( list.items[ 1 ] == kept and added.destroyed and not kept.destroyed, "ун
 RPL.sel = "Тарвин" react( "rpl_leader" )
 AdvanceDelay( 3000 )
 check( TEXT( "ConfirmStatus" ) == "" and STATE.leader == ME, "истёкшее подтверждение очищается без передачи лидерства" )
+
+check( not status.visible and FIND( "ModeChip" ).visible and FIND( "TitleText" ).visible, "таймер вернул шапку" )
+react( "rpl_tab_current" )
+RPL.sel = "Тарвин" react( "rpl_leader" )
+react( "rpl_tab_saved" )
+check( not status.visible and STATE.leader == ME, "смена вкладки отменяет передачу" )
+local ui = RPL.View.ui
+ui.window.pl.posX = 1300
+Store.SetQuickRef( 1 )
+react( "rpl_tab_quick" )
+check( ui.window.pl.posX + ui.window.pl.sizeX <= 1920 and ui.window.pl.posX > 0, "расширенное окно осталось на экране" )
+for g, grp in ipairs( ui.groups ) do
+	local p = grp.w.pl
+	check( ui.groupsPanel.clip and grp.w.clip and p.posX + p.sizeX <= ui.window.pl.sizeX - 2 * RPL.Px( 14 ), "группа внутри таблицы " .. g )
+end
 
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )

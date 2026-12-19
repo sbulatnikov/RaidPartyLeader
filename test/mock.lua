@@ -64,6 +64,7 @@ function Widget.GetChildChecked( w, n, rec )
 	if not w.kids[ n ] then w.kids[ n ] = NewW( n, w ) end
 	return w.kids[ n ]
 end
+function Widget.SetClipContent( w, on ) w.clip = on end
 function Widget.Show( w, on ) w.visible = on end
 function Widget.IsVisible( w ) return w.visible end
 function Widget.SetVal( w, tag, v ) w.val = w.val or {} w.val[ tag ] = v.s end

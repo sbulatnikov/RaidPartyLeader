@@ -161,6 +161,15 @@ local function MaybeConvert( st, f )
 	G.Convert( f.kind )
 end
 
+local leaderConfirm, leaderCall
+
+local function CancelLeader()
+	if not leaderConfirm then return end
+	if leaderCall then common.CancelDelayedCall( leaderCall ) end
+	leaderCall, leaderConfirm = nil, nil
+	V.ConfirmLeader()
+end
+
 local function ResetLink()
 	RPL.link = nil
 	Store.SetLink( nil )
@@ -192,6 +201,9 @@ function RPL.Refresh()
 		end
 	end
 	if RPL.sel and not st.byName[ RPL.sel ] then RPL.sel = nil end
+	if leaderConfirm and ( RPL.sel ~= leaderConfirm.name or not st.isLeader or st.byName[ RPL.sel ].offline ) then
+		CancelLeader()
+	end
 	if RPL.link and not Store.Get( RPL.link ) then ResetLink() end
 	-- Связь — только действием игрока (сбор, скрепка, ПКМ), никакого угадывания.
 	-- Собирали вне группы, а вступили в чужое формирование (наши приглашения у людей
@@ -654,9 +666,6 @@ end
 
 -- Передать лидерство выбранному. Это не отменить самому, поэтому нужно нажать дважды
 -- за 3 секунды: первое нажатие только предупреждает.
-local leaderConfirm = nil -- { name, t }
-local leaderCall = nil
-
 local function OnLeader()
 	local e = SelectedEntry()
 	local st = RPL.st
@@ -664,18 +673,16 @@ local function OnLeader()
 	if not RequireLeader() then return end
 	if e.offline then RPL.Trace( RPL.F( RPL.L.toastLeaderOffline, e.name ) ) return end
 	if not ( leaderConfirm and leaderConfirm.name == e.name and RPL.tick - leaderConfirm.t <= 3 ) then
+		CancelLeader()
 		leaderConfirm = { name = e.name, t = RPL.tick }
-		RPL.SetText( RPL.W( "ConfirmStatus" ), "Передать лидерство " .. e.name .. "? Нажмите ещё раз." )
-		if leaderCall then common.CancelDelayedCall( leaderCall ) leaderCall = nil end
+		V.ConfirmLeader( e.name )
 		leaderCall = common.DelayedCall( 3000, function()
-			leaderCall, leaderConfirm = nil, nil
-			RPL.SetText( RPL.W( "ConfirmStatus" ), "" )
+			leaderCall = nil
+			CancelLeader()
 		end )
 		return
 	end
-	leaderConfirm = nil
-	if leaderCall then common.CancelDelayedCall( leaderCall ) leaderCall = nil end
-	RPL.SetText( RPL.W( "ConfirmStatus" ), "" )
+	CancelLeader()
 	G.SetLeader( st, e )
 	Acted()
 	Deselect()
@@ -767,7 +774,7 @@ end
 -- Окно, вкладки, сохранённые
 --------------------------------------------------------------------------------
 local function ShowWindow( on )
-	if not on then CloseMenu() end
+	if not on then CloseMenu() CancelLeader() end
 	RPL.Show( V.ui.window, on )
 	RPL.Show( RPL.W( "RPLRing" ), on ) -- состояние кнопки «окно открыто»
 	if on then RPL.Refresh() end
@@ -1222,6 +1229,7 @@ local function Start()
 	if not Store.Get( RPL.link ) then RPL.link = nil end
 	wasInGroup = RPL.link ~= nil
 	V.Init()
+	V.ConfirmLeader()
 	RPL.Show( V.ui.window, false )
 	RPL.Show( RPL.W( "SaveDialog" ), false )
 	RPL.Show( RPL.W( "SavedRow" ), false )
