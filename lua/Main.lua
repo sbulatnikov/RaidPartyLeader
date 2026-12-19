@@ -57,7 +57,11 @@ local function SyncAssembly( st, f )
 	-- отряд уже принимает приглашения). Дальше — «Пригласить всех» / Shift+ПКМ.
 	if RPL.IsRaidKind( st.kind ) and not RPL.IsRaidKind( prevKind ) then
 		asm.raidSince = RPL.tick
-		if asm.active and prevKind == "party" and left > 0 then asm.inviteRestAt = RPL.tick + 1 end
+		-- Между группой и отрядом клиент может на время показать «Без группы».
+		if asm.active and f and f.kind == st.kind and left > 0 and ( asm.firstInvite or asm.convertAt ) then
+			asm.inviteRestAt = RPL.tick + 1
+		end
+		asm.firstInvite, asm.convertAt = nil, nil
 	end
 	-- собрано, когда все пришли И тип совпал (группа уже стала отрядом нужного вида):
 	-- расставляем по местам; роли и дележ выставят RoleStep / LootStep
@@ -226,10 +230,12 @@ function RPL.Refresh()
 	-- отряд появился (после приглашения первого) — один раз зовём остальных
 	local asm = RPL.asm
 	if asm and asm.active and asm.inviteRestAt and RPL.tick >= asm.inviteRestAt then
-		asm.inviteRestAt = nil
-		-- Ожидаем: отряд не наш (первый по местам сам позвал нас к себе) и приглашать
-		-- нам нельзя — остальных не зовём
-		if st.canInvite then InviteMissing( f ) end
+		-- Ожидаем: права приходят позже состава — ждём до пяти секунд, затем только ручной дозов.
+		if RPL.tick - asm.inviteRestAt >= 5 then
+			asm.inviteRestAt = nil
+		elseif f and st.kind == f.kind and st.canInvite and st.meEntry then
+			InviteMissing( f )
+		end
 	end
 	prevKind = st.kind
 	V.Render()
@@ -300,7 +306,8 @@ InviteMissing = function( f )
 	if st.kind == "none" and RPL.IsRaidKind( f.kind ) then
 		if #list == 0 then return 0 end
 		firstTurn = firstTurn % #list + 1
-		RPL.InviteNow( list[ firstTurn ].n )
+		RPL.asm.firstInvite = list[ firstTurn ].n
+		RPL.InviteNow( RPL.asm.firstInvite )
 		return 1
 	end
 	if st.kind == "party" and RPL.IsRaidKind( f.kind ) and #st.list >= 2 then
@@ -308,6 +315,8 @@ InviteMissing = function( f )
 		MaybeConvert( st, f )
 		return 0
 	end
+	-- Ручное приглашение всех заменяет ещё не выполненный автоматический дозов.
+	RPL.asm.inviteRestAt = nil
 	local free = V.FreeSlots( st, f )
 	local n = 0
 	for _, t in ipairs( list ) do

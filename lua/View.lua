@@ -468,6 +468,10 @@ local function RenderCurrent()
 		local o = RPL.F( RPL.L.diffOverflow, table.concat( m.overflow, ", " ) )
 		stateText = ( stateText ~= "" ) and ( stateText .. " · " .. o ) or o
 	end
+	if st.kind == "none" and RPL.asm and RPL.asm.firstInvite then
+		stateText = "Позвали " .. RPL.asm.firstInvite
+		if m.invitable > 1 then stateText = stateText .. ". Ещё раз — следующий." end
+	end
 	RPL.SetText( RPL.W( "LinkState" ), stateText )
 	-- нет второй строки — название по центру панели, без пустоты под ним
 	SetPosY( RPL.W( "LinkTitle" ), RPL.Px( stateText == "" and 14 or 6 ) )
@@ -668,6 +672,9 @@ local function RenderDetail()
 	RPL.SetLabel( start, RPL.F( RPL.L.inviteAll, m.invitable ) )
 	local ok, why = V.CanAssemble( st, f, key )
 	RPL.Enable( start, ok and m.invitable > 0 )
+	if ok and st.kind == "none" and RPL.IsRaidKind( f.kind ) and m.invitable > 1 then
+		why = "Сначала зовём одного. Когда он вступит, создадим отряд и позовём остальных."
+	end
 	RPL.SetText( RPL.W( "InviteNote" ), why or "" )
 	RPL.Show( ui.groupsPanel, true )
 	RenderGroups( m, "detail", {} )

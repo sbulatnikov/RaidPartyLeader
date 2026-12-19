@@ -338,5 +338,42 @@ for g, grp in ipairs( ui.groups ) do
 	check( ui.groupsPanel.clip and grp.w.clip and p.posX + p.sizeX <= ui.window.pl.sizeX - 2 * RPL.Px( 14 ), "группа внутри таблицы " .. g )
 end
 
+-- Кнопка в быстром снимке, промежуток без группы и запоздавшие права.
+LEAVE() second( 3 )
+Store.SetQuickSnap( F( 0, "", "raid", G24 ), "Снимок" )
+INVITES = {}
+react( "rpl_tab_quick" )
+react( "rpl_start_invite", "StartInviteButton" )
+check( #INVITES == 1 and RPL.link == Store.QUICK and string.find( TEXT( "LinkState" ), "Вельмира", 1, true ), "быстрый сбор показывает первый вызов" )
+ACCEPT( "Вельмира" ) RPL.Refresh()
+LEAVE() RPL.Refresh()
+SET( "raid", { { ME, "Вельмира" } }, "Вельмира" ) second( 2 )
+check( #INVITES == 1, "пока нет прав, приглашения ждут" )
+STATE.leader = ME
+second( 5 )
+check( #INVITES == 23 and INVITES[ 2 ].into == "raid", "после разрыва и задержки прав остальных позвали один раз" )
+LEAVE() second( 3 )
+INVITES = {}
+react( "rpl_tab_quick" )
+react( "rpl_start_invite", "StartInviteButton" )
+SET( "raid", { { ME, "Вельмира" } } ) RPL.Refresh()
+react( "rpl_invite_all", "InviteAllButton" )
+second( 4 )
+check( #INVITES == 23, "ручной дозов исключает повтор по таймеру" )
+
+LEAVE() second( 3 )
+INVITES = {}
+react( "rpl_tab_quick" )
+react( "rpl_start_invite", "StartInviteButton" )
+SET( "raid", { { ME, "Вельмира" } } ) second( 4 )
+check( #INVITES == 23, "переход сразу в отряд без события группы" )
+LEAVE() second( 3 )
+INVITES = {}
+react( "rpl_tab_quick" )
+react( "rpl_start_invite", "StartInviteButton" )
+SET( "raid", { { ME, "Вельмира" } }, "Вельмира" ) second( 8 )
+STATE.leader = ME second()
+check( #INVITES == 1, "после истечения ожидания прав приглашения не уходят" )
+
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )
