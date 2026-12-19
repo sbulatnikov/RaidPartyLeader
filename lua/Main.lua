@@ -758,6 +758,7 @@ local function OnKickSelected()
 end
 
 local function OnInviteAll()
+	if RPL.tab ~= "current" then return end
 	if RPL.link then Assemble( RPL.link, false ) end
 	RPL.Refresh()
 end
@@ -902,6 +903,7 @@ end
 
 -- «Пригласить всех» на карточке сохранённого и во вкладке «Быстрое»
 local function OnStartInvite()
+	if RPL.tab ~= "detail" and RPL.tab ~= "quick" then return end
 	RPL.Refresh()
 	local f, key = V.DetailF()
 	local st = RPL.st
@@ -1265,11 +1267,16 @@ local pressed = {}
 local MENU_REACTIONS = { rpl_menu_pick = true, rpl_loot_scheme = true, rpl_loot_quality = true, rpl_link_pick = true }
 
 local function Reaction( name, fn )
+	local invite = name == "rpl_invite_all" or name == "rpl_start_invite"
 	return function( params )
+		-- Обе кнопки сбора срабатывают на нажатие. После смены вкладки
+		-- отпускание может прийти уже другой кнопке под курсором.
+		if invite and params.active == false then return end
 		if not MENU_REACTIONS[ name ] then CloseMenu() end
 		local w = params.widget
 		local key = name .. ":" .. tostring( w and w:GetInstanceId() or params.sender )
 		RPL.Log( "клик", name, "sender=" .. tostring( params and params.sender ), "active=" .. tostring( params and params.active ) ) --@debug
+		if invite then return fn( params ) end
 		if params and params.active == true then
 			pressed[ key ] = true
 		elseif params and params.active == false and pressed[ key ] then

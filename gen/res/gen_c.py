@@ -9,7 +9,7 @@ CURRENT = panel('CurrentView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'h
   ]),
   value('InfoText', (14, 68, 400, 20), font=FONT_TITLE, size=14),
   panel('ActionsBar', (14, 354, None, 32, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 14}), pick=True, children=[
-    button('InviteAllButton', (0, 0, 164, 32), 'Пригласить всех · 0', 'rpl_invite_all', style='accent'),
+    button('InviteAllButton', (0, 0, 164, 32), 'Пригласить всех · 0', 'rpl_invite_all', style='accent', on_up=False),
     button('PlaceAllButton', (172, 0, 136, 32), '     Расставить · 0', 'rpl_place_all', style='pink', children=[iconp('PlaceAllIcon', (14, 10, 12, 12), 'IconFlag')], visible=False),
     button('LeaderButton', (None, 0, 32, 32, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 120}), '', 'rpl_leader', style='secondary', visible=False, children=[iconp('LeaderIcon', (8, 8, 16, 16), 'IconCrown')]),
     button('ReadyButton', (None, 0, 32, 32, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 160}), '', 'rpl_ready', style='secondary', visible=False, children=[iconp('ReadyIcon', (8, 8, 16, 16), 'IconReady')]),
@@ -50,7 +50,7 @@ DETAIL = panel('DetailView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx'
 ] + chips('DetailKind', (None, 24, 64, 22, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 14})) + [
   button('QuickSaveButton', (None, 20, 100, 30, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 122}), 'Сохранить', 'rpl_quick_save', style='accent', visible=False),
   button('QuickDeleteButton', (None, 21, 28, 28, {'ax': 'WIDGET_ALIGN_HIGH', 'hx': 86}), '', 'rpl_quick_delete', style='ghost', visible=False, children=[iconp('QuickDeleteIcon', (6, 6, 16, 16), 'IconDelete')]),
-  button('StartInviteButton', (14, 354, 200, 32), 'Пригласить всех · 0', 'rpl_start_invite', style='accent'),
+  button('StartInviteButton', (14, 354, 200, 32), 'Пригласить всех · 0', 'rpl_start_invite', style='accent', on_up=False),
 ])
 QUICK_EMPTY = panel('QuickEmptyView', (0, 82, None, 452, {'ax': 'WIDGET_ALIGN_BOTH', 'hx': 0}), visible=False, pick=True, children=[
   text('QuickEmptyTitle', (18, 26, 440, 20), 'Нет быстрого состава', font=FONT_TITLE, size=14),

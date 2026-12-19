@@ -641,5 +641,24 @@ raid.SwapMembers = swap
 react( "rpl_place_all", "PlaceAllButton" ) second()
 check( same( STATE.groups, G12 ), "расстановку можно запустить снова" )
 
+-- При переключении карточки под курсором появляется вторая кнопка.
+-- Обе кнопки находятся в одной области, отпускание не должно запускать сбор.
+LEAVE() second( 3 )
+Store.SetQuickRef( layout )
+SET( "small", { { ME, "Вельмира" } } ) second()
+INVITES = {}
+react( "rpl_tab_quick" )
+react( "rpl_start_invite", "StartInviteButton", { active = true } )
+check( #INVITES == 10 and RPL.tab == "current", "первое нажатие сразу зовёт десятерых" )
+react( "rpl_invite_all", "InviteAllButton", { active = false } )
+check( #INVITES == 10, "отпускание над другой кнопкой не дублирует вызов" )
+react( "rpl_start_invite", "StartInviteButton", { active = false } )
+react( "rpl_invite_all", "InviteAllButton", { active = true } )
+react( "rpl_invite_all", "InviteAllButton", { active = false, widget = FIND( "Other" ) } )
+check( #INVITES == 20, "смена виджета при отпускании не дублирует приглашения" )
+react( "rpl_invite_all", "InviteAllButton", { active = true } )
+react( "rpl_invite_all", "InviteAllButton", { active = false } )
+check( #INVITES == 30, "ещё одно нажатие в том же кадре сразу отправляет приглашения" )
+
 print( fails == 0 and "ВСЁ ОК" or ( "ИТОГ: ошибок " .. fails ) )
 os.exit( fails == 0 and 0 or 1 )
